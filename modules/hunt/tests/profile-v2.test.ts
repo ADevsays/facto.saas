@@ -138,7 +138,7 @@ test('user text is rendered escaped: a <script> shows as literal text', async ()
   assert.ok(!html.includes('<img'))
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/)
   // La UI de Hunt nunca usa v-html ni innerHTML.
-  for (const file of walk(resolve(projectRoot, 'modules/hunt')).filter(f => /\.(vue|ts)$/.test(f) && !f.includes('/tests/'))) {
+  for (const file of walk(resolve(projectRoot, 'modules/hunt')).filter(f => /\.(vue|ts)$/.test(f) && !/[\\/]tests[\\/]/.test(f))) {
     assert.doesNotMatch(readFileSync(file, 'utf8'), /v-html|innerHTML/, file)
   }
   assert.match(read('modules/hunt/components/HuntCommentNode.vue'), /\{\{ comment\.body \}\}/)
