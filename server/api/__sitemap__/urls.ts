@@ -1,5 +1,5 @@
-import { supabase } from '~/server/lib/supabase'
 import { isHuntEnabled } from '~/modules/hunt/const/config'
+import { fetchPublishedSaasForSeo, groupByFacet } from '~/server/lib/seoData'
 
 export default defineEventHandler(async (event) => {
   setResponseHeaders(event, {
@@ -10,25 +10,14 @@ export default defineEventHandler(async (event) => {
 
   const reservedSlugs = new Set(['categoria', 'pais', 'continente', 'proveedor', 'category', 'country', 'continent', 'provider'])
 
-  // Paginación completa (no se trunca a 1000) con orden estable: published_at y luego id.
-  const PAGE_SIZE = 1000
-  const data: { slug: string | null, published_at: string | null }[] = []
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data: page, error } = await supabase
-      .from('saas_entries')
-      .select('id, slug, published_at')
-      .eq('status', 'published')
-      .not('is_incognito', 'is', true)
-      .not('published_at', 'is', null)
-      .order('published_at', { ascending: false })
-      .order('id', { ascending: true })
-      .range(from, from + PAGE_SIZE - 1)
-
-    if (error) throw createError({ statusCode: 500, message: 'Sitemap no disponible' })
-    const chunk = page ?? []
-    data.push(...chunk)
-    if (chunk.length < PAGE_SIZE) break
+  // Mismas reglas que el ranking (publicado, no incógnito, con fecha) y paginación completa.
+  let rows
+  try {
+    rows = await fetchPublishedSaasForSeo()
+  } catch {
+    throw createError({ statusCode: 500, message: 'Sitemap no disponible' })
   }
+  const data = rows.map(row => ({ slug: row.slug, published_at: row.publishedAt }))
 
   let urls: any[] = []
 
@@ -37,6 +26,9 @@ export default defineEventHandler(async (event) => {
     { es: '/herramientas', en: '/en/tools' },
     { es: '/saas/categoria', en: '/en/saas/category' },
     { es: '/saas/pais', en: '/en/saas/country' },
+    { es: '/ranking', en: '/en/ranking' },
+    { es: '/stats', en: '/en/stats' },
+    { es: '/metodologia', en: '/en/methodology' },
     { es: '/herramientas/cuanto-vale-tu-saas', en: '/en/tools/how-much-is-your-saas-worth' },
     { es: '/herramientas/generador-de-facturas', en: '/en/tools/invoice-generator' },
     { es: '/herramientas/descargar-miniaturas-youtube', en: '/en/tools/youtube-thumbnail-downloader' },
@@ -58,6 +50,32 @@ export default defineEventHandler(async (event) => {
     ]
     urls.push({ loc: route.es, alternatives })
     urls.push({ loc: route.en, alternatives })
+  }
+
+  // Landings de categoría y país: solo las que tienen al menos un SaaS listable.
+  // lastmod = fecha de publicación más reciente de sus SaaS (saas_entries no tiene updated_at).
+  for (const [slug, group] of groupByFacet(rows, 'categories')) {
+    if (reservedSlugs.has(slug) || !group.rows.length) continue
+    const alternatives = [
+      { hreflang: 'es', href: `https://www.factosaas.com/saas/categoria/${slug}` },
+      { hreflang: 'en', href: `https://www.factosaas.com/en/saas/category/${slug}` },
+      { hreflang: 'x-default', href: `https://www.factosaas.com/saas/categoria/${slug}` }
+    ]
+    const lastmod = group.rows.map(r => r.publishedAt).filter(Boolean).sort().pop() ?? undefined
+    urls.push({ loc: `/saas/categoria/${slug}`, lastmod, alternatives })
+    urls.push({ loc: `/en/saas/category/${slug}`, lastmod, alternatives })
+  }
+
+  for (const [slug, group] of groupByFacet(rows, 'countries')) {
+    if (reservedSlugs.has(slug) || !group.rows.length) continue
+    const alternatives = [
+      { hreflang: 'es', href: `https://www.factosaas.com/saas/pais/${slug}` },
+      { hreflang: 'en', href: `https://www.factosaas.com/en/saas/country/${slug}` },
+      { hreflang: 'x-default', href: `https://www.factosaas.com/saas/pais/${slug}` }
+    ]
+    const lastmod = group.rows.map(r => r.publishedAt).filter(Boolean).sort().pop() ?? undefined
+    urls.push({ loc: `/saas/pais/${slug}`, lastmod, alternatives })
+    urls.push({ loc: `/en/saas/country/${slug}`, lastmod, alternatives })
   }
 
   if (data) {

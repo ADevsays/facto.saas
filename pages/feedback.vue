@@ -13,6 +13,7 @@ const { t } = useI18n()
 useAppSeo({
   title: () => t('footer.report_error') + ' | Facto',
   description: () => t('seo.home_desc'),
+  robots: 'noindex, nofollow',
 })
 </script>
 

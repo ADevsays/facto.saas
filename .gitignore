@@ -38,3 +38,11 @@ scratch/
 _preview.ts
 preview/
 docs/informe-red-team-*.md
+
+# Credenciales locales (Search Console, etc.)
+.secrets/
+
+# Scripts locales de uso puntual (no van al repo)
+/_announce-v2.mjs
+/_announce-v2-sent.json
+/_cnt.mjs

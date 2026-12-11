@@ -43,6 +43,15 @@ export default defineNuxtConfig({
   },
   robots: {
     disallow: ['/admin'],
+    // Crawlers de búsqueda e IA: se permite el sitio público y se excluyen áreas privadas.
+    groups: [
+      {
+        userAgent: ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended'],
+        allow: ['/'],
+        disallow: ['/admin', '/dashboard'],
+      },
+    ],
+    sitemap: ['/sitemap.xml'],
   },
   // Link inspection renders discovered pages during build. Public pages are
   // dynamic and may record views or refresh provider data, so production data
@@ -93,6 +102,8 @@ export default defineNuxtConfig({
         'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()'
       }
     },
+    // Formulario de reportes: página fina, fuera del sitemap e indexación.
+    '/feedback': { sitemap: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/cuanto-vale-tu-saas': { redirect: { to: '/herramientas/cuanto-vale-tu-saas', statusCode: 301 } },
     '/_nuxt/**': { cache: { maxAge: 60 * 60 * 24 * 365 } },
     // Public pages are rendered dynamically. Keeping them out of ISR avoids

@@ -6,6 +6,18 @@ export function useAppSchema() {
       ? 'Directorio verificado de startups SaaS con MRR e ingresos reales. Herramientas gratuitas para founders.'
       : 'Verified SaaS startup directory with real MRR and revenue data. Free tools for founders.'
 
+  // saas_entries no tiene updated_at: dateModified usa la fecha de publicación (ver fallback en defineSaasProfile).
+  const productSameAs = (websiteUrl?: string | null) => {
+    const raw = String(websiteUrl || '').trim()
+    if (!raw) return undefined
+    try {
+      const url = new URL(raw.startsWith('http') ? raw : `https://${raw}`)
+      return url.protocol === 'https:' || url.protocol === 'http:' ? [url.toString()] : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   const saasDescriptionFallback = (name: string) =>
     locale.value === 'es'
       ? `Descubre los ingresos verificados, MRR y crecimiento de ${name}.`
@@ -66,6 +78,8 @@ export function useAppSchema() {
           applicationSubCategory: saas.categories?.[0]?.name || undefined,
           operatingSystem: 'All',
           description: saas.description || saasDescriptionFallback(saas.name || 'this startup'),
+          // Web del producto declarada por el fundador (solo https), para enlazar la entidad con su sitio.
+          sameAs: productSameAs(saas.websiteUrl),
           dateModified: saas.updatedAt || saas.publishedAt || undefined,
           aggregateRating: saas.hunt?.ratingCount > 0 && saas.hunt?.ratingAverage !== null
             ? { '@type': 'AggregateRating', ratingValue: Number(saas.hunt.ratingAverage), ratingCount: Number(saas.hunt.ratingCount), bestRating: 5, worstRating: 1 }

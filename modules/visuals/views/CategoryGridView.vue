@@ -73,8 +73,8 @@ const mappedCategories = computed(() => {
 })
 
 useAppSeo({
-  title: () => t.value.category_grid.seo_title.replace('{category}', ''),
-  description: () => t.value.category_grid.seo_description.replace('{category}', '')
+  title: () => t.value.category_grid.seo_title,
+  description: () => t.value.category_grid.seo_description
 })
 </script>
 
