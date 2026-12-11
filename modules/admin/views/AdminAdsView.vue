@@ -30,7 +30,7 @@ const form = ref({
 })
 
 const stats = computed(() => {
-  const total = 20
+  const total = 10
   const occupied = slots.value.filter(s => !s.isAvailable).length
   const affiliates = slots.value.filter(s => s.ad?.is_affiliate).length
   const free = total - occupied
@@ -229,9 +229,9 @@ onMounted(async () => {
       <!-- Action Bar -->
       <div class="flex items-center justify-between mb-6">
         <div>
-          <h2 class="text-lg font-serif text-white">Subasta y Marquee de 20 Puestos</h2>
+          <h2 class="text-lg font-serif text-white">Subasta y Marquee de 10 Puestos</h2>
           <p class="text-xs text-neutral-400 mt-0.5">
-            Los anuncios se despliegan en orden estricto (#1 a #20) en la cabecera. Puedes inyectar afiliados o patrocinadores directos en cualquier puesto.
+            Los anuncios se despliegan en orden estricto (#1 a #10) en la cabecera. Puedes inyectar afiliados o patrocinadores directos en cualquier puesto.
           </p>
         </div>
 
@@ -407,12 +407,12 @@ onMounted(async () => {
           <form @submit.prevent="submitAssignment" class="flex flex-col gap-3.5">
             <!-- Position selector -->
             <div class="flex flex-col gap-1">
-              <label class="text-[10px] font-bold uppercase tracking-widest text-neutral-400">Puesto en Marquee (1 - 20)</label>
+              <label class="text-[10px] font-bold uppercase tracking-widest text-neutral-400">Puesto en Marquee (1 - 10)</label>
               <select
                 v-model="form.position"
                 class="bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-white text-xs outline-none focus:border-[#00D4FF]"
               >
-                <option v-for="i in 20" :key="i" :value="i">
+                <option v-for="i in 10" :key="i" :value="i">
                   Puesto #{{ i }}
                 </option>
               </select>

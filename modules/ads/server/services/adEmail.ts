@@ -5,6 +5,29 @@ const port = parseInt(process.env.BREVO_PORT || '587')
 const user = (process.env.BREVO_USER || '').trim()
 const pass = (process.env.BREVO_PASS || '').trim()
 
+const MAX_NAME_LENGTH = 80
+const EMAIL_RE = /^[^\s,;<>"'@]+@[^\s,;<>"'@]+\.[^\s,;<>"'@]+$/
+
+/** Escapa HTML para cualquier dato que venga de un usuario. */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/** Nombre de anuncio: se recorta a 80 caracteres y después se escapa. */
+function safeName(value: unknown): string {
+  return escapeHtml(String(value ?? '').slice(0, MAX_NAME_LENGTH))
+}
+
+/** Rechaza destinatarios con espacios, comas o saltos de línea (cabeceras inyectables). */
+function isSafeRecipient(to: string): boolean {
+  return to.length <= 254 && EMAIL_RE.test(to)
+}
+
 const transporter = nodemailer.createTransport({
   host,
   port,
@@ -27,6 +50,11 @@ export interface OutbidNotificationParams {
 
 export async function sendOutbidNotification(params: OutbidNotificationParams) {
   const { to, slot, oldPrice, newPrice, adName, lang = 'es' } = params
+  if (!isSafeRecipient(to)) {
+    console.warn('[Ad Email Service] Destinatario inválido, correo no enviado')
+    return
+  }
+  const adNameSafe = safeName(adName)
   const isEn = lang === 'en'
   const siteUrl = process.env.NUXT_PUBLIC_SITE_URL || 'https://www.factosaas.com'
   const normalizedUrl = siteUrl.startsWith('http') ? siteUrl : `https://${siteUrl}`
@@ -39,8 +67,8 @@ export async function sendOutbidNotification(params: OutbidNotificationParams) {
   const subtitle = isEn ? 'Top Header &bull; Ad Auction' : 'Banda Superior &bull; Subasta de Anuncios'
   const title = isEn ? 'Your ad was outbid in the auction' : 'Tu anuncio ha sido superado en la subasta'
   const greeting = isEn
-    ? `Hello, your ad for <strong style="color: #FFFFFF;">${adName}</strong> on <strong style="color: #00D4FF;">Spot #${slot}</strong> has received a higher bid and is temporarily inactive.`
-    : `Hola, tu anuncio para <strong style="color: #FFFFFF;">${adName}</strong> en el <strong style="color: #00D4FF;">Puesto #${slot}</strong> de la banda superior ha recibido una nueva puja superior y ha dejado de estar activo temporalmente.`
+    ? `Hello, your ad for <strong style="color: #FFFFFF;">${adNameSafe}</strong> on <strong style="color: #00D4FF;">Spot #${slot}</strong> has received a higher bid and is temporarily inactive.`
+    : `Hola, tu anuncio para <strong style="color: #FFFFFF;">${adNameSafe}</strong> en el <strong style="color: #00D4FF;">Puesto #${slot}</strong> de la banda superior ha recibido una nueva puja superior y ha dejado de estar activo temporalmente.`
   const prevBidLabel = isEn ? 'Your previous bid' : 'Tu puja anterior'
   const newBidLabel = isEn ? 'New winning bid' : 'Nueva puja ganadora'
   const explanation = isEn
@@ -150,6 +178,11 @@ export interface AdSetupConfirmationParams {
 
 export async function sendAdSetupConfirmationEmail(params: AdSetupConfirmationParams) {
   const { to, slot, setupUrl, price = 15 } = params
+  if (!isSafeRecipient(to)) {
+    console.warn('[Ad Email Service] Destinatario inválido, correo no enviado')
+    return
+  }
+  const setupUrlSafe = escapeHtml(setupUrl)
 
   const formattedDate = new Intl.DateTimeFormat('es-ES', {
     day: 'numeric',
@@ -222,7 +255,7 @@ export async function sendAdSetupConfirmationEmail(params: AdSetupConfirmationPa
               <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 10px;">
                 <tr>
                   <td align="center">
-                    <a href="${setupUrl}" target="_blank" style="display: block; width: 100%; box-sizing: border-box; background-color: #00D4FF; color: #030305; font-size: 14px; font-weight: 700; text-align: center; text-decoration: none; padding: 14px 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0, 212, 255, 0.25);">
+                    <a href="${setupUrlSafe}" target="_blank" style="display: block; width: 100%; box-sizing: border-box; background-color: #00D4FF; color: #030305; font-size: 14px; font-weight: 700; text-align: center; text-decoration: none; padding: 14px 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0, 212, 255, 0.25);">
                       Configurar mi anuncio
                     </a>
                   </td>
@@ -237,7 +270,7 @@ export async function sendAdSetupConfirmationEmail(params: AdSetupConfirmationPa
                 Si el botón no funciona, copia y pega este enlace en tu navegador:
               </p>
               <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; color: #475569; word-break: break-all; line-height: 1.4;">
-                ${setupUrl}
+                ${setupUrlSafe}
               </div>
             </td>
           </tr>

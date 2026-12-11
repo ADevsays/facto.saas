@@ -83,7 +83,8 @@ export class SnapshotService {
       const categories = (row.saas_categories as any[]) || (row.categories as any[]) || []
       const category = categories[0]
 
-      if (country && country.slug && country.slug !== 'global') {
+      // Incógnito: no cuenta en el mapa de países (spec) ni tiene posición en el ranking.
+      if (country && country.slug && country.slug !== 'global' && !isIncognito) {
         if (!countriesMap[country.slug]) {
           countriesMap[country.slug] = {
             totalRevenue: 0,
@@ -113,11 +114,11 @@ export class SnapshotService {
         views: Number(row.views) || 0,
         publishedAt: row.published_at || new Date().toISOString(),
         isIncognito,
-        rank: rank++,
+        rank: isIncognito ? undefined : rank++,
         hasVerifiedHistory: chargesCount > 0 || subscriptionsCount > 0,
         chargesCount,
         subscriptionsCount,
-        description: (row as any).startup_type || (row as any).value_proposition || null
+        description: isIncognito ? null : ((row as any).startup_type || (row as any).value_proposition || null)
       })
     }
 

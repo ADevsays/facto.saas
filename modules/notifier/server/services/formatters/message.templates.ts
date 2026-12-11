@@ -9,6 +9,7 @@ import {
   buildUtmUrl
 } from './html.formatter'
 import { NOTIFIER_CONFIG } from '../../../const/config'
+import { AD_SLOT_COUNT, getAdSlotNextPrice } from '../../../../ads/const/slots'
 import type {
   NewStartupPayload,
   CountryRecordPayload,
@@ -17,13 +18,25 @@ import type {
   VisitsMilestonePayload,
   DailyDigestPayload,
   OpportunityPayload,
-  OpportunityScoreDetail
+  OpportunityScoreDetail,
+  AdSlotTakenPayload
 } from '../../../types'
 
 export interface RenderResult {
   text: string
   valid: boolean
   skipReason?: string
+}
+
+const NAME_MAX_LENGTH = 80
+const CATEGORY_MAX_LENGTH = 80
+const DESCRIPTION_MAX_LENGTH = 200
+
+// Recorta por puntos de código (sin partir pares sustitutos) y colapsa espacios.
+function clipText(value: string | null | undefined, max: number): string {
+  const clean = String(value ?? '').replace(/\s+/g, ' ').trim()
+  const chars = Array.from(clean)
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : clean
 }
 
 /**
@@ -41,14 +54,14 @@ export function renderNewStartupMessage(payload: NewStartupPayload): RenderResul
 
   if (validStartups.length === 1) {
     const s = validStartups[0]
-    const name = escapeHtml(s.name)
-    const category = escapeHtml(s.category || 'Software')
+    const name = escapeHtml(clipText(s.name, NAME_MAX_LENGTH))
+    const category = escapeHtml(clipText(s.category || 'Software', CATEGORY_MAX_LENGTH))
     const country = s.country ? `${s.countryFlag ? `${s.countryFlag} ` : ''}${escapeHtml(s.country)}` : null
 
-    // Description snippet formatted with ellipsis
+    // Description snippet formatted with ellipsis (nunca para incógnito)
     let descLine = ''
-    if (s.description && s.description.trim()) {
-      const cleanDesc = s.description.trim().replace(/\s+/g, ' ')
+    if (!s.isIncognito && s.description && s.description.trim()) {
+      const cleanDesc = clipText(s.description, DESCRIPTION_MAX_LENGTH)
       const truncated = cleanDesc.length > 120 ? `${cleanDesc.substring(0, 117)}...` : (cleanDesc.endsWith('...') ? cleanDesc : `${cleanDesc.replace(/\.+$/, '')}...`)
       descLine = `\n\n<i>"${escapeHtml(truncated)}"</i>`
     }
@@ -64,7 +77,7 @@ export function renderNewStartupMessage(payload: NewStartupPayload): RenderResul
     }
 
     let rankLine = ''
-    if (s.rank) {
+    if (s.rank && !s.isIncognito) {
       if (s.rank === 1) {
         rankLine = '\n🥇 <b>#1 en el ranking global de Facto</b>'
       } else if (s.rank <= 3) {
@@ -96,8 +109,8 @@ export function renderNewStartupMessage(payload: NewStartupPayload): RenderResul
   const header = `¡Nuevas startups en Facto! Se acaban de sumar <b>${validStartups.length} proyectos</b> al ranking:`
 
   const items = validStartups.map(s => {
-    const name = escapeHtml(s.name)
-    const category = escapeHtml(s.category || 'Software')
+    const name = escapeHtml(s.isIncognito ? 'Startup anónima' : clipText(s.name, NAME_MAX_LENGTH))
+    const category = escapeHtml(clipText(s.category || 'Software', CATEGORY_MAX_LENGTH))
     const country = s.country ? `${s.countryFlag ? `${s.countryFlag} ` : ''}${escapeHtml(s.country)}` : null
     const metaParts = [category, country].filter(Boolean).join(', ')
 
@@ -108,16 +121,17 @@ export function renderNewStartupMessage(payload: NewStartupPayload): RenderResul
       mrrStr = ` • MRR: ${formatCurrency(s.mrr)}`
     }
 
-    const rankStr = s.rank ? ` • #${s.rank}` : ''
+    const rankStr = s.rank && !s.isIncognito ? ` • #${s.rank}` : ''
 
     let snippet = ''
-    if (s.description && s.description.trim()) {
-      const clean = s.description.trim().replace(/\s+/g, ' ')
+    if (!s.isIncognito && s.description && s.description.trim()) {
+      const clean = clipText(s.description, DESCRIPTION_MAX_LENGTH)
       const truncated = clean.length > 60 ? `${clean.substring(0, 57)}...` : clean
       snippet = ` — <i>"${escapeHtml(truncated)}"</i>`
     }
 
-    const link = buildUtmLink(`/saas/${s.slug}`, 'new_startup', name)
+    // Incógnito: sin enlace a su ficha (no tiene página pública).
+    const link = s.isIncognito ? name : buildUtmLink(`/saas/${s.slug}`, 'new_startup', name)
     return `• ${link} (${metaParts}${mrrStr}${rankStr})${snippet}`
   })
 
@@ -362,4 +376,112 @@ export function renderVisitsMilestoneMessage(payload: VisitsMilestonePayload): R
   const text = `${title}${metaLine}${mrrLine}\n\n👉 ${ctaLink}`
 
   return { text, valid: true }
+}
+
+/** Where an ad slot is shown, by number (see modules/ads/const/slots.ts). */
+export function describeAdSlotLocation(position: number): string {
+  if (position === 1) return 'el riel izquierdo y destacado dentro de la lista de Facto Hunt'
+  if (position > AD_SLOT_COUNT - 2) return 'la columna derecha de cada página'
+  return 'el riel izquierdo de cada página'
+}
+
+/**
+ * Template for Ad Slot Taken event (auction FOMO). Never renders emails.
+ */
+export function renderAdSlotTakenMessage(payload: AdSlotTakenPayload): RenderResult {
+  const cta = buildUtmLink(
+    NOTIFIER_CONFIG.adSlot.ctaPath,
+    NOTIFIER_CONFIG.adSlot.utmCampaign,
+    'Ver puestos y precios →'
+  )
+
+  if (payload?.kind === 'summary') {
+    const count = Number(payload.count) || 0
+    if (count <= 0) {
+      return { text: '', valid: false, skipReason: 'Ad slot summary without count' }
+    }
+    const positions = Array.from(new Set((payload.positions || []).filter(p => Number.isFinite(p))))
+      .sort((a, b) => a - b)
+      .map(p => `#${p}`)
+    const posLine = positions.length ? ` (${positions.join(', ')})` : ''
+    const text = `🔥 <b>Movimiento en los anuncios de Facto</b>\n\n` +
+      `<b>${count} puestos</b> de anuncio cambiaron de manos en la última hora${posLine}.\n\n` +
+      `Hay ${AD_SLOT_COUNT} puestos fijos en los laterales de todas las páginas, frente a +6000 visitas semanales. ` +
+      `Pago único, sin mensualidades; cada puesto sigue activo hasta que alguien supere su puja.\n\n👉 ${cta}`
+    return { text, valid: true }
+  }
+
+  const position = Number(payload?.position)
+  const price = Number(payload?.price)
+  if (!Number.isFinite(position) || position < 1 || !Number.isFinite(price) || price <= 0) {
+    return { text: '', valid: false, skipReason: 'Ad slot payload missing position or price' }
+  }
+  const nextPrice = Number.isFinite(Number(payload.nextPrice)) && Number(payload.nextPrice) > price
+    ? Number(payload.nextPrice)
+    : getAdSlotNextPrice(position, price)
+
+  const who = payload.adName && payload.adName.trim()
+    ? `<b>${escapeHtml(payload.adName.trim())}</b>`
+    : 'Alguien'
+  const where = describeAdSlotLocation(position)
+
+  const title = payload.wasOutbid
+    ? `⚔️ <b>Puesto #${position} superado</b>\n\n${who} pujó ${formatCurrency(price)} y se queda el anuncio en ${where}.`
+    : `📢 <b>Puesto #${position} ocupado</b>\n\n${who} lo tomó por ${formatCurrency(price)} y ya aparece en ${where}.`
+
+  const tail = payload.wasOutbid
+    ? `Recuperarlo cuesta desde <b>${formatCurrency(nextPrice)}</b>, pago único y activo hasta que alguien vuelva a superar la puja.`
+    : `Para quitárselo hay que pujar desde <b>${formatCurrency(nextPrice)}</b>, pago único. Si nadie lo supera, sigue activo.`
+
+  return { text: `${title}\n\n${tail}\n\n👉 ${cta}`, valid: true }
+}
+
+export * from './hunt.templates'
+
+// --- Smart digest + Facto Hunt weekly recap ---
+import type { HuntWeeklyRecapPayload, SmartDigestPayload } from '../../../types'
+
+const HUNT_MEDALS = ['🥇', '🥈', '🥉']
+
+function huntRecapBody(payload: HuntWeeklyRecapPayload, campaign: string): string {
+  const podium = payload.podium.map((e, i) =>
+    `${HUNT_MEDALS[i]} ${buildUtmLink(`/saas/${e.slug}`, campaign, e.name)} — <b>${formatInteger(e.voteScore)}</b> votos`
+  ).join('\n')
+  const rest = payload.top10.slice(3).map(e => `${e.rank}. ${escapeHtml(e.name)} (${formatInteger(e.voteScore)})`).join('\n')
+  const stats = `🚀 <b>${formatInteger(payload.launchesCount)}</b> ${payload.launchesCount === 1 ? 'lanzamiento' : 'lanzamientos'} · 👍 <b>${formatInteger(payload.totalVotes)}</b> votos · 💬 <b>${formatInteger(payload.totalComments)}</b> comentarios`
+  const cta = `<a href="${buildUtmUrl(payload.weekUrlPath, campaign)}">Ver el ranking completo de la semana →</a>`
+  return [podium, rest ? `\n<b>Top 10</b>\n${rest}` : '', `\n${stats}`, `\n👉 ${cta}`].filter(Boolean).join('\n')
+}
+
+/** Template for the Facto Hunt weekly recap (`hunt_weekly_recap`). */
+export function renderHuntWeeklyRecapMessage(payload: HuntWeeklyRecapPayload): RenderResult {
+  if (!payload || !payload.launchesCount || !payload.podium?.length) {
+    return { text: '', valid: false, skipReason: 'Hunt week without launches' }
+  }
+  const header = `🏆 <b>Facto Hunt — Semana ${payload.isoWeek} (${escapeHtml(payload.weekStart)} → ${escapeHtml(payload.weekEnd)})</b>`
+  return { text: `${header}\n\n${huntRecapBody(payload, 'hunt_weekly')}`, valid: true }
+}
+
+/**
+ * Template for the smart (variable-period) digest. Reuses the classic daily digest body,
+ * swaps the header for "En los últimos N días…", adds popular categories and, on Mondays,
+ * prepends the Hunt weekly recap so both go out in a single message.
+ */
+export function renderSmartDigestMessage(payload: SmartDigestPayload): RenderResult {
+  if (!payload || !payload.periodDays) return renderDailyDigestMessage(payload)
+  const base = renderDailyDigestMessage(payload)
+  if (!base.valid) return base
+  const lines = base.text.split('\n')
+  const ctaIndex = lines.findIndex(l => l.startsWith('👉 '))
+  const body = lines.slice(1, ctaIndex >= 0 ? ctaIndex : undefined).join('\n').trim()
+  const cta = ctaIndex >= 0 ? lines.slice(ctaIndex).join('\n') : ''
+  const days = payload.periodDays
+  const header = `🗓 <b>Resumen de Facto — ${escapeHtml(payload.dateStr)}</b>\n<i>En ${days === 1 ? 'el último día' : `los últimos ${days} días`}…</i>`
+  const cats = payload.popularCategories?.length
+    ? `\n• Categorías populares: ${payload.popularCategories.map(c => escapeHtml(c.name)).join(', ')}`
+    : ''
+  const hunt = payload.huntRecap
+    ? `\n\n🏆 <b>Facto Hunt — Semana ${payload.huntRecap.isoWeek}</b>\n${huntRecapBody(payload.huntRecap, 'hunt_weekly')}`
+    : ''
+  return { text: `${header}\n\n${body}${cats}${hunt}\n\n${cta}`.trim(), valid: true }
 }

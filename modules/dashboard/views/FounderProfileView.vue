@@ -64,7 +64,7 @@ onMounted(async () => {
         />
 
         <!-- Main Content Area -->
-        <main class="flex-1 w-full max-w-4xl space-y-10">
+        <main class="flex-1 min-w-0 w-full max-w-4xl space-y-10">
           <!-- Notification Banners -->
           <div v-if="savedSuccess" class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm font-sans flex items-center gap-3 animate-fade-in">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>

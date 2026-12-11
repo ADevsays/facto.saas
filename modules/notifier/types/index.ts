@@ -1,5 +1,5 @@
 export type EventPriority = 'high' | 'medium' | 'low'
-export type EventStatus = 'pending' | 'sent' | 'failed' | 'skipped'
+export type EventStatus = 'pending' | 'sending' | 'sent' | 'failed' | 'skipped'
 export type EventType =
   | 'new_startup'
   | 'country_record'
@@ -8,6 +8,10 @@ export type EventType =
   | 'visits_milestone'
   | 'opportunity'
   | 'digest'
+  | 'hunt_launch'
+  | 'hunt_votes_milestone'
+  | 'hunt_weekly_recap'
+  | 'ad_slot_taken'
 
 export interface NotificationEvent<T = any> {
   id: string
@@ -230,4 +234,97 @@ export interface TelegramMessageResult {
     username?: string
     type: string
   }
+}
+
+/**
+ * Payload for `ad_slot_taken` (ad auction FOMO notifications).
+ * - kind 'single': one paid purchase of a slot (dedupe `ad_slot:<adId>`).
+ * - kind 'summary': hourly grouping when the auction is very active
+ *   (dedupe `ad_slot:summary:<hourBucket>`).
+ * Never contains the buyer email.
+ */
+export interface AdSlotTakenPayload {
+  kind: 'single' | 'summary'
+  adId?: string
+  position?: number
+  price?: number
+  /** Price required to take the slot back (current price + 1). */
+  nextPrice?: number
+  /** True when the slot was occupied and got outbid. */
+  wasOutbid?: boolean
+  /** Ad name, only present when it is already public in the band. */
+  adName?: string | null
+  /** Summary only: number of slot changes within the window. */
+  count?: number
+  /** Summary only: positions that changed hands. */
+  positions?: number[]
+  windowStart?: string
+}
+
+// --- Smart digest + Facto Hunt weekly recap ---
+
+export interface HuntWeeklyRecapEntry {
+  rank: number
+  name: string
+  slug: string
+  voteScore: number
+  upvotes: number
+  comments: number
+}
+
+export interface HuntWeeklyRecapPayload {
+  weekStart: string
+  weekEnd: string
+  isoYear: number
+  isoWeek: number
+  launchesCount: number
+  totalVotes: number
+  totalComments: number
+  podium: HuntWeeklyRecapEntry[]
+  top10: HuntWeeklyRecapEntry[]
+  weekUrlPath: string
+}
+
+export interface DigestNoveltySignals {
+  newStartups: number
+  huntLaunches: number
+  top10Changes: number
+  countryRecords: number
+  globalRevenueJump: boolean
+  visitsRecords: number
+  voteMilestones: number
+}
+
+export interface SmartDigestPayload extends DailyDigestPayload {
+  periodDays?: number
+  fromDate?: string
+  toDate?: string
+  noveltyScore?: number
+  popularCategories?: Array<{ name: string; views: number; startups: number }>
+  huntRecap?: HuntWeeklyRecapPayload | null
+}
+
+export interface HuntLaunchPayload {
+  entryId: string
+  saasId: string
+  name: string
+  slug: string
+  tagline: string
+  category: string
+  imageUrl?: string | null
+  /** true cuando el lanzamiento queda retenido para enviarse agrupado */
+  held?: boolean
+}
+
+export interface HuntLaunchBatchPayload {
+  launches: HuntLaunchPayload[]
+}
+
+export interface HuntVotesMilestonePayload {
+  entryId: string
+  name: string
+  slug: string
+  threshold: number
+  votes: number
+  position?: number | null
 }

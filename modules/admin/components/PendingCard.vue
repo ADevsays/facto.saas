@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PendingSaas } from '../composables/usePendingReview'
+import { safeHref } from '~/utils/safeUrl'
 
 const props = defineProps<{
   saas: PendingSaas
@@ -66,14 +67,20 @@ const category = computed(() => props.saas.categories?.[0]?.name ?? null)
 
         <div class="flex flex-wrap gap-3 mt-1">
           <a
-            v-if="saas.website_url"
-            :href="saas.website_url"
+            v-if="safeHref(saas.website_url)"
+            :href="safeHref(saas.website_url)"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener noreferrer nofollow"
             class="text-[10px] uppercase tracking-widest text-neutral-500 hover:text-white transition-colors font-medium"
           >
             ↗ Sitio web
           </a>
+          <span
+            v-else-if="saas.website_url"
+            class="text-[10px] uppercase tracking-widest text-neutral-600 font-medium break-all"
+          >
+            {{ saas.website_url }}
+          </span>
           <span
             v-if="saas.founder_email"
             class="text-[10px] text-neutral-600 font-light truncate max-w-[180px]"

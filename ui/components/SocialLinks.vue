@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { safeHref } from '~/utils/safeUrl'
 import { computed } from 'vue'
 
 const props = withDefaults(
@@ -35,7 +36,7 @@ const hasSocials = computed(() => {
   <div v-if="hasSocials" class="flex items-center justify-center gap-2">
     <a
       v-if="socials?.twitterUrl"
-      :href="formatSocialUrl(socials.twitterUrl, 'twitter')"
+      :href="safeHref(formatSocialUrl(socials.twitterUrl, 'twitter'))"
       target="_blank"
       rel="noopener noreferrer"
       :class="itemClass"
@@ -49,7 +50,7 @@ const hasSocials = computed(() => {
 
     <a
       v-if="socials?.linkedinUrl"
-      :href="formatSocialUrl(socials.linkedinUrl, 'linkedin')"
+      :href="safeHref(formatSocialUrl(socials.linkedinUrl, 'linkedin'))"
       target="_blank"
       rel="noopener noreferrer"
       :class="itemClass"
@@ -63,7 +64,7 @@ const hasSocials = computed(() => {
 
     <a
       v-if="socials?.instagramUrl"
-      :href="formatSocialUrl(socials.instagramUrl, 'instagram')"
+      :href="safeHref(formatSocialUrl(socials.instagramUrl, 'instagram'))"
       target="_blank"
       rel="noopener noreferrer"
       :class="itemClass"

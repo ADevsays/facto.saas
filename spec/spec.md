@@ -1,5 +1,7 @@
 # spec.md â€” Documento de Verdad
 
+- El fondo gris translúcido de las tarjetas de inicio, anuncios y catálogo `/saas` usa el token global `surface.home-card` (`rgba(255, 255, 255, 0.108)`) definido en `tailwind.config.ts`.
+
 Este archivo es la Ãºnica fuente de verdad del proyecto. El agente lo lee antes de implementar cualquier feature y lo actualiza al completarlo.
 
 Cada feature sigue la estructura: **Contrato â†’ Dominio â†’ ValidaciÃ³n**.
@@ -14,7 +16,7 @@ Cada feature sigue la estructura: **Contrato â†’ Dominio â†’ Validaci�
 - El JSON-LD `SoftwareApplication` de una ficha incluye `dateModified` usando `published_at`, la fecha disponible en el esquema de producción.
 - `public/llms.txt` sigue el formato llmstxt.org y enlaza únicamente recursos de `https://www.factosaas.com`.
 - Los campos de Showcase (propuesta de valor, problema, stack, canales, mensaje, GitHub y FAQ) del perfil público no dependen de una columna `updated_at`.
-- `VIEW_TRACKING_ENABLED=true` habilita los contadores global y por ficha; cualquier otro valor los congela y no dispara hitos/notificaciones de visitas.
+- `VIEW_TRACKING_ENABLED=true` habilita los contadores diarios de visitas a perfiles y los contadores por ficha; cualquier otro valor los congela y no dispara hitos/notificaciones de visitas.
 - Ningún host, ref de proyecto o URL de Storage de Supabase se codifica literalmente en código de producción. Las URLs de logos, badges, OG images y archivos públicos se resuelven desde la configuración activa (`SUPABASE_URL` o runtime config); no se permite un fallback que apunte a un proyecto concreto.
 
 ### Dominio
@@ -31,14 +33,15 @@ Cada feature sigue la estructura: **Contrato â†’ Dominio â†’ Validaci�
 - ✅ Las fórmulas SEO contienen un único separador de marca, la categoría, el año vigente y el país únicamente cuando pertenece realmente a la ficha.
 - ✅ El perfil entrega `updatedAt` al schema y declara `dateModified`.
 - ✅ El perfil y el sitemap no consultan `saas_entries.updated_at`; usan `published_at` como fecha disponible.
-- ✅ Con `VIEW_TRACKING_ENABLED=false`, las rutas públicas no escriben contadores; con `true`, las visitas no SEO actualizan ambos contadores.
+- ✅ Con `VIEW_TRACKING_ENABLED=false`, las rutas públicas no escriben contadores; con `true`, cada visita no SEO de un perfil actualiza de forma atómica su contador y el total diario. Las solicitudes a Home, ranking y catálogo no cuentan como visitas a perfiles.
 - ✅ `/llms.txt` contiene el título, resumen, secciones de enlaces y de 10 a 20 fichas SaaS.
 - Los componentes y utilidades de media no contienen dominios `*.supabase.co` ni fallbacks con refs de proyecto; al cambiar `SUPABASE_URL`, los badges y logos de OG se resuelven desde el nuevo origen configurado.
 - Los logos y badges se conservan optimizados como WebP en Storage. Al generar una OG con Satori, sus fuentes WebP se adaptan internamente al formato embebible y se reutilizan desde una caché de memoria acotada; las visitas normales no convierten imágenes ni invocan una ruta pública adicional.
 - La OG de perfil y la de hitos siguen la misma prioridad de `SaasLogo` en Home: logo almacenado si existe; de lo contrario, favicon de Google del dominio de `website_url`; si no hay imagen utilizable, inicial normalizada del nombre. Esta regla aplica a todas las startups y evita que una ficha con logo visible en Home muestre una inicial en OG.
 - El logo, el título y el badge ocupan columnas acotadas y no se superponen incluso con nombres de startup largos.
 - El endpoint servidor del perfil resuelve la URL del badge desde `SUPABASE_URL` junto con el último hito; la página solo entrega al island OG props serializables ya resueltas.
-- Una OG de hito sin logo ni sitio utilizable muestra la inicial de la startup (o `S` si no hay nombre), centrada horizontal y verticalmente en los 88×88 px del contenedor, no un contenedor vacío.
+- La OG nunca muestra NaN; visitas ausentes se muestran como 0. La página envía a la island las visitas y el hito como números finitos normalizados (`normalizeOgCount`), no strings ya formateados.
+- ✅ Una OG de hito sin logo ni sitio utilizable muestra la inicial de la startup (o `S` si no hay nombre), centrada horizontal y verticalmente en los 88×88 px del contenedor, no un contenedor vacío.
 
 ---
 
@@ -71,7 +74,7 @@ Cada feature sigue la estructura: **Contrato â†’ Dominio â†’ Validaci�
 
 Facto es una plataforma que permite a los fundadores de SaaS publicar sus productos en un ranking global. El ranking se ordena por MRR (Monthly Recurring Revenue) y permite a los usuarios filtrar por categorÃ­a, nombre, fundador, etc.
 
-Su forma de monetizaciÃ³n es mediante anuncios pagados en la banda superior, con un lÃ­mite de solo 20 espacios disponibles.
+Su forma de monetizaciÃ³n es mediante anuncios pagados en la banda superior, con un lÃ­mite de solo 12 espacios disponibles.
 
 AdemÃ¡s de su funciÃ³n principal maneja tools orbitantes Ãºtiles para los usuarios.
 
@@ -136,6 +139,7 @@ El diseÃ±o de Facto es minimalista, oscuro y premium.
 - Home, ranking y listados hidratan `useSaasList` (o el payload de página de `/saas`) desde el payload SSR y no ejecutan un fetch duplicado ni destruyen la hidratación al entrar directamente o recargar `/saas`.
 - Home y ranking comparten `RankingSection` y cargan inicialmente 10 filas; el home admite hasta 30 y `/ranking` hasta 100 mediante chunks de 10 disparados cerca del final visible (`rootMargin: '650px 0px'`), prerenderizando filas skeleton de continuación de altura idéntica (`72px`) con `[overflow-anchor:none]` y garantizando un orden determinístico idéntico entre servidor, cliente y chunks de paginación para evitar saltos o reordenamientos. No se usan semillas ni aleatoriedad en la URL o en el orden del ranking. Las tarjetas recientes y mejores se derivan del payload inicial sin cargar el resto del ranking.
 - ✅ El catálogo `/saas` carga inicialmente un máximo estricto de 12 startups (`PAGE_SIZE = 12`) sin hacer scroll, prerenderiza los skeletons de continuación (`hasMore || loadingMore`) de altura idéntica a la card (`h-[210px]`, `[overflow-anchor:none]`) para indicar que hay más contenido debajo, y solicita las páginas siguientes a medida que el usuario hace scroll (`rootMargin: '650px 0px'`) preservando exactamente la posición de scroll y la animación de entrada progresiva (`.reveal-card`).
+- ✅ Al cambiar la categoría desde una ruta de país o continente, el catálogo conserva el grid de skeletons hasta resolver la consulta nueva; nunca muestra el estado vacío usando el payload de la categoría anterior.
 - ✅ El header del catálogo (`SaasListHeader.vue`) en `/saas` y sus subrutas permanece fijo (`sticky z-[15]`) con fondo opaco (`bg-[#030305]`) inmediatamente debajo de la banda de anuncios (`top-[91px] md:top-[105px]` cuando `showAds` está activo, `top-0` si está oculto) únicamente dentro del contenedor del listado de startups, dejando de ser sticky al terminar las startups y pasando por debajo de la banda de anuncios (`z-20`) al llegar al final de la sección o al footer.
 - ✅ Navegar Home → `/saas` → Home o entrar directamente a `/saas` conserva consultas independientes, hidrata desde `data` sin desajustes SSR/cliente y muestra el skeleton de destino sin bloquear la transición.
 - ✅ La consulta del listado no selecciona `saas_metrics_cache.history_cache` y conserva orden, búsqueda y filtros.
@@ -234,7 +238,7 @@ Flujo de dos pasos que permite a un founder publicar su SaaS en el ranking. **El
 
 **Interfaces TypeScript:**
 ```ts
-type PaymentProvider = 'stripe' | 'mercadopago' | 'whop'
+type PaymentProvider = 'stripe' | 'mercadopago' | 'whop' | 'conekta' | 'epayco' | 'polar' | 'dodo' | 'paddle' | 'revenuecat'
 
 interface ProviderValidationResult {
   valid: boolean
@@ -318,16 +322,27 @@ interface SaasPublicProfile {
 
 **Paso 2 — API Key (opcional):**
 - "El founder elige su provider y pega su API key. El servidor instancia el service vía `provider.factory.ts`."
-- "Si el provider responde 401/403 → `valid: false`, `error: 'invalid_key'`. Se muestra error inline sin bloquear la publicación."
+- "Al cambiar de provider, el cliente elimina la key y todos los identificadores auxiliares del provider anterior antes de construir el payload."
+- "Si el provider responde 401/403 → `valid: false`, `error: 'invalid_key'`. La key rechazada no se cifra ni se guarda; si el founder envía la startup de todos modos, se procesa sin validador y queda en `pending_review`."
 - "Si la llamada es exitosa pero no hay suscripciones activas → `valid: true`, `mrr: 0`."
-- "Si el founder salta el Paso 2 → `providerSlug` y `providerKey` se omiten; el SaaS se publica con `mrr: null`."
+- "Si el founder salta el Paso 2 → `providerSlug` y `providerKey` se omiten; la startup nueva queda en `pending_review` con `mrr: null`."
 - "El MRR se normaliza siempre a mensual. La conversión de moneda es responsabilidad del service de cada provider."
 - "El API key se almacena cifrado en Supabase (columna `provider_key_encrypted`)."
 
 **Publicación:**
-- "Al enviar una startup nueva con key de proveedor válida, se publica inmediatamente con el MRR calculado."
+- "Al enviar una startup nueva con key de proveedor válida, se publica inmediatamente con el MRR calculado. Solo una respuesta válida del provider permite guardar `provider_id` y `provider_key_encrypted`."
 - "Al enviar una startup nueva sin key, queda en `pending_review` y no aparece en el ranking hasta la aprobación manual del administrador."
+- "Una key enviada pero rechazada se trata como envío sin proveedor: no se guarda la key ni la asociación al provider, no se muestra ingreso verificado y la startup nueva queda en `pending_review`."
 - "Una startup `published` no puede volver a `pending_review` desde el endpoint de registro. El correo administrativo de revisión se envía únicamente al crear una nueva startup pendiente."
+- "Una sesión de founder no puede cambiar el estado de una startup `pending_review` a `published`; solo el endpoint protegido de revisión admin puede aprobarla."
+- "Una sesión de founder puede guardar una startup pendiente sin cambiar su estado; solo el endpoint protegido de revisión admin puede aprobarla."
+- "El dashboard obtiene el estado desde la sesión autenticada del founder y asume `pending_review` (nunca `published`) cuando el perfil público no devuelve ese campo."
+- "El correo de una startup pendiente confirma la recepción y revisión humana; solo afirma publicación e incluye el enlace público cuando el estado real es `published`."
+- "`categorySlugs` contiene slugs no vacíos y sin repeticiones; todos deben existir antes de iniciar la escritura."
+- "La URL se normaliza a HTTP(S) canónico antes de comparar o guardar; las búsquedas de duplicados pasan el valor como parámetro PostgREST y no interpolan su sintaxis de filtros."
+- "Crear o editar una startup, sus categorías y su país es una transacción de base de datos. Si falla cualquiera de las relaciones, no persiste ningún cambio parcial."
+- "Una solicitud nueva que coincide con slug, URL o par correo/nombre recibe `409` genérico y no incluye datos ni estado de la startup encontrada."
+- "El cliente agrupa envíos simultáneos en una sola solicitud; los índices únicos de slug y URL canónica son la garantía final ante carreras entre solicitudes o procesos. La migración `server/db/saas_submission_integrity.sql` debe aplicarse antes del despliegue del código."
 - "Si `mrr: null`, aparece al fondo del ranking con badge 'MRR bloqueado' visible en su perfil."
 
 **Recálculo de MRR y Obtención de Historial:**
@@ -339,13 +354,23 @@ interface SaasPublicProfile {
 ### Validación
 - **Happy Path completo**: Datos + Key válida Stripe → MRR calculado y SaaS visible inmediatamente en ranking.
 - **Happy Path revisión**: Solo datos, sin key → SaaS pendiente y visible en el panel admin hasta aprobación.
+- **Regresión de revisión**: Un founder autenticado intenta guardar una startup `pending_review` con `status: 'published'` → el servidor rechaza el cambio y conserva `pending_review`.
+- **Guardado pendiente**: Un founder puede editar datos sin cambiar `pending_review`; el dashboard informa que está en revisión y oculta el control de visibilidad.
+- **Email de registro**: Una startup pendiente recibe un mensaje que no afirma su publicación ni incluye el enlace público.
+- **Visibilidad**: Una startup publicada puede alternar entre `published` y `hidden`; estados arbitrarios y cambios de estado desde una startup pendiente se rechazan.
 - **Gráficas de Stripe Reales**: Al consultar el detalle del SaaS con Restricted Key válida, se carga el histórico de cobros (`charges`) y suscripciones (`subscriptions`) mapeados correctamente al eje temporal.
-- **Happy Path sin key**: Solo datos → SaaS publicado con `mrr: null`, badge "MRR bloqueado", y la gráfica renderiza una serie plana de ceros sin simular una tendencia.
+- **Happy Path sin key**: Solo datos → SaaS `pending_review` con `mrr: null`; no aparece en el ranking público hasta aprobación. Tras aprobarlo manualmente, muestra el badge "MRR bloqueado" y la gráfica renderiza una serie plana de ceros sin simular una tendencia.
 - **Gráficas de MercadoPago Reales**: Al consultar el detalle del SaaS con Access Token de Mercado Pago válido, se carga el histórico de cobros (payments) y preaprobaciones (suscripciones) mapeados al eje temporal de forma análoga a Stripe.
 - **Prueba Sandbox MercadoPago**: El uso de la key de desarrollo 'APP_USR_TEST_FACTO' inyecta en el servidor una serie histórica realista de pruebas para validar el gráfico.
 - **Key inválida**: Respuesta 401 → error inline en Paso 2, el founder puede publicar igual sin MRR.
 - **MRR = 0 y Revenue = 0**: Key válida sin suscripciones activas ni cargos históricos → SaaS publicado y sincronizado con `mrr: 0` y `revenue: 0` (`$0` visible en el perfil y en el ranking por encima de las startups sin pasarela).
 - **Categoría inválida**: `categorySlug` no existe en BD → `publish.post.ts` devuelve 422.
+- **Categorías completas**: `['ai', 'inexistente']`, slugs vacíos o repetidos → `422`; una lista de slugs válidos se conserva completa.
+- **Cambio de provider**: Escribir una key Stripe y cambiar a Whop o Mercado Pago → el payload no contiene la key ni los IDs Stripe anteriores.
+- **Integridad de relaciones**: Un fallo de categoría o país durante create o edit revierte la fila y todas sus relaciones.
+- **Envío concurrente**: Dos submits simultáneos desde el formulario disparan una sola solicitud; dos inserciones concurrentes del backend terminan en una fila y un `409` genérico para la otra.
+- **URL con caracteres especiales**: Una URL con `%`, coma, paréntesis o query string se compara como valor exacto y no altera el filtro PostgREST.
+- **Registro repetido**: Una coincidencia por slug, URL o correo/nombre devuelve `409` sin detalles ni estado de la startup existente.
 - **Edge Case — Nuevo provider**: Solo crear service + registrar en factory → funciona sin cambios en API ni UI.
 - **Edge Case — Key expirada en reload**: Key válida al publicar, revocada después → `mrr: null` y `history: null` en el detalle.
 - **Seguridad**: El API key nunca se expone en respuestas al cliente. Solo se usa server-side. Se almacena cifrado en base64 en la columna `provider_key_encrypted`.
@@ -567,22 +592,22 @@ Flujo que permite a un usuario verificar su identidad como fundador de un SaaS p
 
 ---
 
-## Pasarela de Pago (Whop), Subasta de 20 Cupos y Módulo de Ads
+## Pasarela de Pago (Whop), Subasta de 12 Cupos y Módulo de Ads
 
-Integración para el manejo de anuncios en cabecera mediante un sistema de subasta continua de 20 cupos limitados (#1 a #20), pasarela de pago Whop, notificaciones automáticas de outbid por email y herramienta de gestión para afiliados y patrocinadores en el panel de administración.
+Integración para el manejo de anuncios en cabecera mediante un sistema de subasta continua de 12 cupos limitados (#1 a #12, `AD_SLOT_COUNT` en `modules/ads/const/slots.ts`), pasarela de pago Whop, notificaciones automáticas de outbid por email y herramienta de gestión para afiliados y patrocinadores en el panel de administración.
 
 ### Contrato
 - **Endpoints**:
   - `GET /api/ads/active` (Obtiene anuncios activos ordenados ascendentemente por `position`).
-  - `GET /api/ads/slots` (Devuelve el estado de los 20 cupos: posición, disponibilidad, precio actual y precio para superar la puja).
-  - `POST /api/ads/checkout` (Genera la URL de pago en Whop con el precio correspondiente al puesto seleccionado).
+  - `GET /api/ads/slots` (Devuelve el estado de los 12 cupos: posición, disponibilidad, precio actual y precio para superar la puja).
+  - `POST /api/ads/checkout` (Genera la URL de pago en Whop con el precio correspondiente al puesto seleccionado. Valida la puja con `validateAdBid` — la misma regla que usa el modal — y responde errores 400 con `data.code` (`invalid_slot`, `invalid_price`, `price_below_min`) y `minPrice`, o 502 `checkout_unavailable` si Whop no devuelve URL; el cliente los muestra localizados ES/EN).
   - `POST /api/ads/upload` (Sube el logo del anunciante a Supabase Storage bucket `ads_images`).
   - `GET /api/ads/session?email=...` (Verifica que un email tenga pago activo y no usado).
   - `POST /api/ads/setup` (Asigna el anuncio al cupo elegido, desactiva el anuncio anterior si existía, envía correo al dueño superado y marca la membresía como usada).
   - `GET /api/ads/my-ads` (Devuelve los anuncios y estados de permisos ad-free del usuario autenticado o email).
   - `POST /api/ads/ad-free-checkout` (Genera checkout en Whop de $1 USD para eliminar anuncios de por vida).
   - `POST /api/ads/ad-free-verify` (Valida y activa el token de experiencia sin anuncios).
-  - `POST /api/admin/ads/assign` (Admin protegido con `x-admin-key` - Asigna directamente un afiliado o sponsor a cualquier cupo 1..20).
+  - `POST /api/admin/ads/assign` (Admin protegido con `x-admin-key` - Asigna directamente un afiliado o sponsor a cualquier cupo 1..12).
   - `POST /api/admin/ads/remove` (Admin protegido con `x-admin-key` - Desactiva/libera el anuncio de un cupo específico).
 - **Interfaces**:
 ```ts
@@ -625,32 +650,32 @@ interface MyAdsResponse {
 ```
 
 ### Dominio
-- **Mecánica de Subasta de 20 Cupos**:
-  1. Hay exactamente 20 cupos (#1 a #20) en la marquesina superior (`AdsBandSection.vue`).
-  2. El precio base de un cupo libre es de **$1 USD**.
-  3. Si un cupo ya está ocupado por otro anunciante, cualquiera puede desbancarlo pagando **$1 USD más** que el precio pagado anteriormente (`nextPrice = currentPrice + 1`).
-  4. Al ocupar un puesto tomado, el anuncio anterior pasa a `is_active: false` y el sistema envía un correo transaccional automático (vía Brevo SMTP) al anterior propietario notificándole que fue superado y dándole la opción de volver a pujar.
+- **Mecánica de Subasta de 12 Cupos**:
+  1. Hay exactamente 12 cupos (#1 a #12).
+  2. El precio base de un cupo libre es **$10 USD para el #1** y **$5 USD para los #2 a #12** (`getAdSlotBasePrice`).
+  3. Si un cupo ya está ocupado, cualquiera puede desbancarlo pagando `getAdSlotNextPrice(position, currentPrice) = max(currentPrice + 1, base + 1)`. Ej.: #1 ocupado a $10 → mínimo $11; un cupo #2–#12 ocupado a $1 (anuncio legado) → mínimo $6.
+  4. La puja mínima (`getAdSlotMinBid`) y su validación (`validateAdBid`, solo USD enteros) se comparten entre el modal y `POST /api/ads/checkout`; cualquier puja ≥ mínimo genera checkout.
+  5. Al ocupar un puesto tomado, el anuncio anterior pasa a `is_active: false` y el sistema envía un correo transaccional automático (vía Brevo SMTP) al anterior propietario notificándole que fue superado y dándole la opción de volver a pujar.
 - **Redirección al Dashboard**:
   - Al completar el pago de un anuncio en Whop o finalizar el setup de datos en el modal, el usuario es redirigido a `/dashboard/ads` para visualizar de inmediato sus puestos, estado y enlace en vivo.
 - **Gestión de Ads y Toggle Ad-Free**:
   - **Patrocinadores / Compradores de Ads**: Tienen derecho a un toggle en `/dashboard/ads` para activar o desactivar la visualización de los anuncios en toda su navegación por Facto.
   - **Pase Ad-Free ($1 USD)**: Quienes no hayan comprado anuncios ven una tarjeta en `/dashboard/ads` con la opción de remover anuncios permanentemente por $1 USD vía Whop. Al pagar, se genera un token en `localStorage` y sesión que desbloquea el toggle y oculta los banners.
   - **Soporte Multi-Email**: Si el usuario registró su startup con un email y pagó el anuncio con otro, puede consultar y gestionar los anuncios del segundo email desde la misma vista de `/dashboard/ads`.
-- **Marquesina Continua de 20 Cupos (`AdsBandSection.vue`)**:
-  - Los 20 puestos se deslizan continuamente en orden estricto (#1 al #20), mostrando tanto los anuncios activos (`AdCard.vue`) como los puestos libres (`AdEmptyCard.vue`).
-  - **Altura Uniforme y Prevención de Layout Shifts (CLS)**: Todas las tarjetas del carrusel (`AdCard`, `AdEmptyCard`, `AdSkeletonCard` y `AdCtaCard`) deben compartir una altura idéntica rígida (`h-[66px] md:h-[72px]`) y padding unificado (`px-4 py-2 md:px-5 md:py-2.5`). Bajo ningún concepto se permite que los anuncios ocupados varíen de altura respecto a los libres o skeletons, evitando saltos de página durante la carga o cambios de estado.
-  - **Estabilidad de Claves y Prevención de Descarte de Nodos**: Las directivas `v-for` del carrusel deben emplear claves estables e inmutables basadas en la posición del slot y su índice de iteración (`:key="'desktop-' + slot.position + '-' + i"`). Está estrictamente prohibido usar el ID o nombre del anuncio en la clave (`slot.ad?.id`), ya que fuerza a Vue a desmontar y destruir el elemento DOM en el primer render/hidratación, produciendo saltos o descartes temporales del Slot #1.
-  - **Caché Síncrona SSR (`getCachedData`)**: `useAdsSlots` debe usar `getCachedData` para sincronizar de inmediato el payload transferido por el servidor sin emitir renders intermedios vacíos en el cliente.
-  - Al hacer click sobre un puesto libre en la marquesina, se abre de inmediato el modal de compra (`AddAdModal.vue`) con ese puesto preseleccionado a $1 USD.
-  - Al hacer click sobre un anuncio activo en la marquesina, redirige a la URL del anunciante (`target="_blank"`).
+- **Banda de tarjetas de doble cara de 10 Cupos (`AdsBandSection.vue`)**:
+  - Cinco tarjetas estáticas muestran los puestos #1 al #5 en su frente y #6 al #10 en su reverso. Todas giran horizontalmente al mismo tiempo y conservan el mismo intervalo de exposición para ambas caras, sin arrastre ni desplazamiento continuo.
+  - **Altura Uniforme y Prevención de Layout Shifts (CLS)**: Cada tarjeta de dos caras conserva `74px` de alto en móvil y `82px` desde tablet, con ambas caras superpuestas. El giro no cambia las dimensiones de la banda.
+  - **Accesibilidad del movimiento**: Al pasar el cursor o enfocar una tarjeta, su giro se pausa. Con `prefers-reduced-motion: reduce`, la cara frontal permanece visible.
+  - Al hacer click sobre un puesto libre en la banda, se abre de inmediato el modal de compra (`AddAdModal.vue`) con ese puesto preseleccionado a su precio actual.
+  - Al hacer click sobre un anuncio activo en la banda, redirige a la URL del anunciante (`target="_blank"`).
 - **Listado y Subasta en "Anúnciate aquí" (`AdAuctionListModal.vue`)**:
-  - Al hacer click en "Anúnciate aquí" (`AdCtaCard.vue`), se abre un modal con el listado completo de las 20 startups del primero al último puesto (#1 al #20).
+  - Al hacer click en "Anúnciate aquí" (`AdCtaCard.vue`), se abre un modal con el listado completo de los 12 puestos (#1 al #12).
   - Permite explorar quién ocupa cada puesto, cuánto pagó y pulsar **RECLAMAR** para superar la puja anterior u **OCUPAR** para tomar un puesto libre.
 - **Modal de Compra Directa (`AddAdModal.vue`)**:
   - Diseño limpio y minimalista con métricas, precio en tipografía grande y botón directo para pagar en Whop sin pasos innecesarios.
 - **Herramienta Admin para Afiliados (`/admin/ads`)**:
   - Accesible para administradores autenticados con `x-admin-key`.
-  - Permite inyectar empresas afiliadas o patrocinadores directamente en cualquiera de los 20 cupos sin pasar por Whop, estableciendo el precio base simulado y enlace de afiliado.
+  - Permite inyectar empresas afiliadas o patrocinadores directamente en cualquiera de los 12 cupos sin pasar por Whop, estableciendo el precio base simulado y enlace de afiliado.
 
 ### Caso protegido: lenguaje visual del modal de anuncios
 
@@ -661,7 +686,7 @@ Este caso queda separado para evitar que futuras iteraciones funcionales pisen l
 - El modal es compacto y vertical, con ancho máximo de `900px`; la columna izquierda contiene las métricas y la puja, mientras el selector lateral comienza a la misma altura y se extiende hasta la zona del CTA.
 - Las métricas usan iconos propios y diferenciados: `Users` para audiencia, `ScanSearch` para intención y `TicketCheck` para cupos disponibles. No se reutilizan el ojo ni el rayo.
 - Las métricas muestran `+6000`, “Páginas vistas cada semana” y “Compradores, no curiosos”; sus subtítulos se mantienen en un máximo de dos líneas para preservar los iconos. El panel de selección de puesto usa una columna lateral más ancha que la composición anterior y conserva la escala tipográfica monoespaciada del modal.
-- El color de cupos disponibles escala desde verde con 20 cupos hasta rojo intenso con 0 cupos, manteniendo naranja en el tramo medio; icono, cifra, glow y borde animado usan siempre el mismo tono.
+- El color de cupos disponibles escala desde verde con 10 cupos hasta rojo intenso con 0 cupos, manteniendo naranja en el tramo medio; icono, cifra, glow y borde animado usan siempre el mismo tono.
 - La puja incluye incrementos rápidos de `+5`, `+10` y `+25` debajo del input, que se suman inmediatamente al valor actual.
 - La tarjeta de cupos disponibles es la única métrica con borde animado; su interior es opaco, permanece estático y respeta `prefers-reduced-motion`.
 - La explicación enfatiza `Todas`, `10k` y los dos `sin` en blanco, sin subrayado, incluye un salto tras `herramientas` y usa “Escoge un puesto y se publicará en cuanto pagues”.
@@ -676,10 +701,11 @@ Este caso queda separado para evitar que futuras iteraciones funcionales pisen l
 
 ### Validación
 - **Happy Path Subasta**: Un nuevo anunciante hace click en un puesto libre (#3) en la marquesina a $1 USD o pulsa "RECLAMAR" en el modal de "Anúnciate aquí" para superar un puesto ocupado (#1) a $5 USD. Se abre el modal con el precio grande y botón directo a Whop. Realiza el pago, configura sus datos y logo en `AddAdModal.vue`, y el usuario es redirigido a `/dashboard/ads` con su anuncio activo.
-- **Toggle Ad-Free**: Un anunciante activa el toggle de ocultar anuncios. Las secciones `AdsBandSection` y `AdsBandBottomSection` desaparecen inmediatamente en todas las páginas.
+- **Toggle Ad-Free**: Un anunciante activa el toggle de ocultar anuncios. La sección `AdsBandSection` desaparece inmediatamente en todas las páginas.
 - **Compra de Pase Ad-Free ($1 USD)**: Usuario sin anuncios hace click en "Quitar anuncios ($1 USD)" en `/dashboard/ads`, paga en Whop, regresa y los anuncios se ocultan permanentemente con persistencia en `localStorage`.
 - **Notificación de Outbid**: El dueño del anuncio reemplazado recibe un email con diseño Facto indicando el nombre de su anuncio, el puesto que perdió y el monto necesario para recuperarlo.
 - **Bypass Admin Afiliados**: El administrador accede a `/admin/ads`, asigna un afiliado en el Puesto #1; el puesto queda inmediatamente ocupado y visible en la marquesina sin requerir membresía de Whop.
+- ✅ **Banda estática**: `/api/ads/slots` entrega exactamente 12 puestos; la banda renderiza seis pares estables (#1/#7 a #6/#12), sin handlers de rueda, arrastre ni transformaciones de desplazamiento.
 
 ---
 
@@ -716,7 +742,7 @@ Permite a cualquier fundador o patrocinador autenticarse en su cuenta desde el p
 ### Dominio
 - "Todos los correos transaccionales dirigidos a founders siguen la doctrina B2B text-first (`email-marketing` y `facto-email-design`): diseño minimalista sin tarjetas pesadas, sin gradientes decorativos y sin emojis en el asunto ni en el cuerpo."
 - "Al registrar una startup exitosamente, si se proporcionó `founderEmail`, el servidor despacha un correo de bienvenida que da la bienvenida a Facto, incluye el enlace a la ficha pública (`/saas/[slug]`), explica el funcionamiento del inicio de sesión sin contraseñas mediante código temporal de 6 dígitos (OTP) enviado a ese mismo correo de fundador, detalla qué elementos puede editar (datos básicos, propuesta de valor, problema que resuelve, stack, canales, GitHub, FAQs, perfil de founder y pasarela) e incluye un botón principal directo a `/dashboard` para entrar y editar sus cosas."
-- "Cuando una startup alcanza un hito de visitas, el correo de logro informa del hito alcanzado, muestra la insignia oficial con el número alcanzado (`badge-${milestone}.png`), sin usar emojis (`🚀`, `⚡`, `▲`) ni bloques recargados, y presenta de forma limpia la propuesta para impulsar las visitas asegurando uno de los 20 puestos exclusivos en la marquesina superior (`?action=buy_ad&utm_source=milestone_email&utm_medium=email&utm_campaign=boost_visits`), manteniendo el enlace secundario para ver o compartir el logro en su ficha pública."
+- "Cuando una startup alcanza un hito de visitas, el correo de logro informa del hito alcanzado, muestra la insignia oficial con el número alcanzado (`badge-${milestone}.png`), sin usar emojis (`🚀`, `⚡`, `▲`) ni bloques recargados, y presenta de forma limpia la propuesta para impulsar las visitas asegurando uno de los 10 puestos exclusivos en la banda superior (`?action=buy_ad&utm_source=milestone_email&utm_medium=email&utm_campaign=boost_visits`), manteniendo el enlace secundario para ver o compartir el logro en su ficha pública."
 
 ### Validación
 - ✅ **Correo de bienvenida**: Incluye saludo al fundador, enlace a `/saas/[slug]`, explicación clara del login por código OTP de 6 dígitos, botón CTA hacia `/dashboard` para editar la startup y cero emojis.
@@ -805,63 +831,52 @@ interface FeedbackSubmission {
 
 ---
 
-### Bot de Telegram (Hitos, Notificación Reactiva y Resumen Diario)
+### Bot de Telegram (eventos reactivos, resumen inteligente y recap semanal de Hunt)
 
-Sistema automatizado desacoplado para el canal de Telegram (@factosaas) enfocado en tres funcionalidades principales:
-1. **Notificación Reactiva de Nuevas Startups con Posición en Ranking**: Cada vez que se publica una startup (o es aprobada en revisión admin), se notifica de inmediato al canal calculando su posición exacta en el ranking global (#1, Top 3, Top 10 o puesto general) e incluyendo enlace directo a su perfil o al ranking con UTMs.
-2. **Notificación Reactiva de Hitos de Visitas con Insignia**: Con `VIEW_TRACKING_ENABLED=true`, al registrarse un hito de visitas (50, 100, 250, 500, 1K, etc.) en `checkAndNotifyAchievement`, se dispara reactivamente el anuncio al canal enviando la foto oficial de la insignia (`badge-${milestone}.png`) y texto formateado con enlace UTM.
-3. **Resumen Diario de Métricas (Daily Digest)**: Al finalizar el día (18:00 Colombia / 23:00 UTC), se envía un resumen con startups agregadas, facturación global, visitas registradas hoy y enlace directo a la vista pública de estadísticas (`/stats`).
+Sistema desacoplado para el canal de Telegram (@factosaas). **Ningún cron frecuente**: los avisos se disparan desde las mismas peticiones que cambian los datos; solo el resumen (diario) y el recap de Hunt (semanal) usan cron de Vercel.
 
 ### Contrato
 
-**Ubicación arquitectónica:**
-- `modules/notifier/types/index.ts` — tipos de eventos, snapshots, payloads y estados (incluye `rank` y `totalRanked` en `NewStartupPayload`)
-- `modules/notifier/const/config.ts` — umbrales, límites de tasa y configuración centralizada
-- `modules/notifier/server/db/schema.sql` — esquema DDL aditivo para tablas `notification_events`, `notification_snapshots` y `notification_locks`
-- `modules/notifier/server/db/storage.interface.ts` — interfaz de persistencia
-- `modules/notifier/server/db/supabase.storage.ts` — implementación en Supabase con fallback resiliente
-- `modules/notifier/server/db/memory.storage.ts` — almacenamiento en memoria para pruebas
-- `modules/notifier/server/services/telegram.client.ts` — cliente nativo de Telegram Bot API con rate limit, retry_after, backoff exponencial y soporte dry-run
-- `modules/notifier/server/services/visits.provider.ts` — proveedor de visitas conectado a `dailyViews.ts`
-- `modules/notifier/server/services/anti-spam.service.ts` — control de horario de silencio (23:00 a 07:00) y tope diario de hitos
-- `modules/notifier/server/services/formatters/html.formatter.ts` — escape HTML, formato numérico ($1K, $12.4K, $1.2M), UTM links y división de mensajes largos (<4096 caracteres)
-- `modules/notifier/server/services/formatters/message.templates.ts` — plantillas con posición en ranking y CTA directo a `/stats`
-- `modules/notifier/server/services/notifier.orchestrator.ts` — orquestador central con método reactivo `notifyNewStartupReactive(startupId)`
-- `modules/notifier/server/api/notifier/digest.ts` — endpoint para resumen diario compatible con Vercel Cron (`x-vercel-cron`)
-- `modules/notifier/server/api/notifier/status.get.ts` — endpoint de estado y diagnóstico
-- `vercel.json` — cron diario a las 23:00 UTC para `/api/notifier/digest`
-- `.github/workflows/daily-digest.yml` — workflow de respaldo y disparo manual para el resumen diario
-
-**Variables de Entorno:**
-```env
-TELEGRAM_BOT_TOKEN=...
-TELEGRAM_CHANNEL_ID=...
-TELEGRAM_ADMIN_CHAT_ID=...
-TELEGRAM_CHANNEL_TEST=...
-NOTIFIER_ENABLED=true
-NOTIFIER_DRY_RUN=false
-NOTIFIER_TIMEZONE=America/Bogota
-DIGEST_HOUR=18
-NOTIFIER_MAX_DAILY_MILESTONES=8
-```
+- Módulo `modules/notifier/` (outbox idempotente, anti-spam, cliente Telegram con `sendMessage`/`sendPhoto`, dry-run).
+- Eventos reactivos (sin `await`, nunca bloquean la respuesta HTTP):
+  - `new_startup`: al publicar con proveedor válido o aprobar en revisión. Se omite si la startup llegó por `/hunt/submit` (`notifyNewStartupUnlessHunt`).
+  - `visits_milestone`: en `checkAndNotifyAchievement` con `VIEW_TRACKING_ENABLED=true`, con foto de insignia.
+  - `ranking_move` (`ranking-move-notifier.service.ts`): tras cada escritura persistida de `mrr` (historial del perfil, publish, `[id]/mrr`, claim, `update-startup`, aprobación admin).
+  - `hunt_launch` (`hunt-notifier.service.ts`): al publicarse una entrada de Hunt (`entries/[id]/publish.post.ts`).
+  - `hunt_votes_milestone`: en `entries/[id]/vote.put.ts` al cruzar 10, 25, 50, 100 o 250 votos positivos, con la OG de Hunt (`/hunt/og/[slug]`, respaldo a la OG de `/saas/[slug]`).
+  - `ad_slot_taken`: en `ads/setup.post.ts` (solo compras reales, no asignaciones admin).
+- Cron de Vercel:
+  - `/api/notifier/digest` a las `0 23 * * *`: evaluador del resumen inteligente y de los récords de país y de visitas.
+  - `/api/notifier/hunt-weekly` a las `0 14 * * 1`: recap semanal de Hunt (lunes 9:00 Bogotá).
+  - Ambos aceptan `x-vercel-cron` o `CRON_SECRET`, y `?dryRun=true` y `?force=true`.
+- `/api/notifier/run` queda solo como disparo manual de diagnóstico; ningún cron lo llama.
+- `.github/workflows/daily-digest.yml` es solo `workflow_dispatch` (respaldo manual, `dry_run` por defecto).
+- Variables: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID`, `TELEGRAM_ADMIN_CHAT_ID`, `TELEGRAM_CHANNEL_TEST`, `NOTIFIER_ENABLED`, `NOTIFIER_DRY_RUN`, `NOTIFIER_TIMEZONE=America/Bogota`, `DIGEST_HOUR=18`, `NOTIFIER_MAX_DAILY_MILESTONES=8`, `NOTIFIER_AD_SLOT_MAX_PER_HOUR`, `NOTIFIER_AD_SLOT_COOLDOWN_MINUTES`.
 
 ### Dominio
 
-- **Notificación Reactiva Inmediata**: Al completarse la inserción en `publish.post.ts` (cuando `status === 'published'`) o aprobación en `review.post.ts`, se dispara `notifyNewStartupReactive(id)` sin bloquear la respuesta HTTP.
-- **Cálculo de Ranking Preciso**: Se calcula la posición exacta del SaaS dentro del listado publicado ordenado por MRR desc y `published_at` asc.
-- **Idempotencia Estricta**: Cada evento tiene `dedupeKey: new_startup:<id>`. Si se edita o re-publica, no duplica el mensaje.
-- **Enlace a Estadísticas**: El Daily Digest incluye métricas clave del día y un CTA directo a `/stats` (`buildUtmUrl('/stats', 'daily_digest')`).
-- **Hito de Visitas Reactivo con Insignia**: Con `VIEW_TRACKING_ENABLED=true`, al registrarse el logro en `checkAndNotifyAchievement`, se ejecuta `notifyVisitsMilestoneReactive({ startupId, milestone })`. Si existe la insignia (`badge-${milestone}.png`), se envía vía `sendPhoto` con el texto como caption (< 1024 caracteres). Si la subida de foto falla, tiene fallback transparente a `sendMessage`.
-- **Idempotencia de Hitos**: La clave `visits_milestone:<startupId>:<milestone>` garantiza que un hito nunca se publique más de una vez en Telegram.
-- **Seguridad en Telegram**: Modo `parse_mode=HTML` con escape estricto de `&`, `<`, `>`. Límite de 4096 caracteres (1024 para captions de fotos). Rate limit de ~1 msg/s. Manejo de 429 con `retry_after`.
+- **Idempotencia**: `new_startup:<id>`, `visits_milestone:<id>:<hito>`, `ranking_move:<id>:<puesto>`, `hunt_launch:<entryId>`, `hunt_votes:<entryId>:<umbral>`, `ad_slot:<adId>`, `hunt_week:<ISOyear>-W<nn>` y `digest:<desde>:<hasta>`.
+- **Puesto en el ranking**: mismo orden que el ranking público (`status = 'published'`, sin incógnito, `mrr DESC`, `id ASC`). Solo se notifica una subida que termina en el top 10, con la startup adelantada y las marcas de nuevo top 3 y top 10.
+- **Hitos de votos**: si un voto cruza varios umbrales, se publica solo el más alto.
+- **Hunt**: más de 3 lanzamientos en una hora se agrupan en un único mensaje. El lanzamiento usa la OG de Hunt como foto, con respaldo en la primera captura, en la OG de la ficha y después en texto.
+- **Anuncios**: el mensaje nunca incluye el email. El nombre solo aparece si el anuncio está activo. Hay al menos 10 minutos entre avisos y, desde el cuarto en una hora, se agrupan en un resumen. CTA `/?action=buy_ad` con UTM.
+- **Silencio** de 23:00 a 07:00 (Bogotá): los eventos se programan para las 07:00. Los eventos aplazados se envían aprovechando el siguiente evento reactivo (`flushPendingOutbox` y `flushDueHuntEvents`) o el cron diario.
+- **Tope diario** (`NOTIFIER_MAX_DAILY_MILESTONES`): no cuentan `digest`, `hunt_weekly_recap`, `hunt_launch` ni `ad_slot_taken`.
+- **Resumen inteligente** (`digest-scheduler.service.ts`): acumula un puntaje de novedad desde el último resumen enviado.
+  - Pesos: startup nueva 10, lanzamiento Hunt 8, entrada al top 10 6, récord de país 8, subida de facturación global ≥5 % 10, récord de visitas 6, hito de votos 4.
+  - Se envía si el puntaje es ≥40 y han pasado ≥2 días. Se fuerza a los 7 días si el puntaje es >0. Con puntaje 0 nunca se envía.
+  - El mensaje dice "En los últimos N días…", compara contra el snapshot del último resumen e incluye el top 3 de categorías populares.
+- **Recap semanal de Hunt**: semana lunes–domingo cerrada, podio, top 10, lanzamientos, votos, comentarios y CTA a `/hunt/week?start=`. Una semana sin lanzamientos no envía nada. Si ese lunes también toca el resumen, ambos salen en un solo mensaje (el evento `hunt_week:*` queda `skipped` con `merged_into_digest`).
+- **Seguridad Telegram**: `parse_mode=HTML` con escape estricto, límites de 4096 caracteres y de 1024 en captions, ~1 msg/s y manejo de 429 con `retry_after`.
 
 ### Validación
 
-- **Happy Path Reactivo**: Nueva startup agregada -> Notificada reactivamente al canal con posición de ranking.
-- **Happy Path Hito de Visitas**: Hito alcanzado (ej. 100 visitas) -> Genera evento `visits_milestone`, despacha foto de insignia oficial a Telegram con enlace UTM.
-- **Happy Path Resumen Diario**: Ejecución al cierre del día -> Genera resumen con startups nuevas, facturación global, visitas y enlace directo a `/stats`.
-- **Idempotencia**: Dos ejecuciones con el mismo startupId o hito -> La segunda encuentra 0 eventos nuevos.
-- **Dry-Run**: `NOTIFIER_DRY_RUN=true` -> Simula todo el ciclo en consola sin realizar peticiones a Telegram.
+- ✅ `ranking-move-reactive.test.ts`: subida dentro y fuera del top 10, bajada, entrada al top 3, idempotencia y error de BD.
+- ✅ `hunt-events.test.ts`: idempotencia, respaldos de foto, umbral múltiple, tope diario, agrupación, silencio, dry-run y guard de `new_startup`.
+- ✅ `ad-slot-taken.test.ts`: plantillas, privacidad del email y del nombre, enfriamiento, agrupación, silencio y entrega por outbox.
+- ✅ `digest-scheduler.test.ts` y `hunt-weekly.test.ts`: umbral, mínimo de 2 días, forzado a 7 días, puntaje 0, semana vacía, idempotencia y fusión del lunes.
+- Pendiente: `?dryRun=true` de `/api/notifier/digest` y `/api/notifier/hunt-weekly` contra la base real, y prueba en `TELEGRAM_CHANNEL_TEST` antes del canal público.
+
 ---
 
 ## Integración PostHog
@@ -880,7 +895,35 @@ NOTIFIER_MAX_DAILY_MILESTONES=8
 - `runtimeConfig.public.posthog` recibe exclusivamente el token de proyecto público y el host desde el entorno; `.env.example` documenta las variables sin valores. El SDK usa `ui_host: https://us.posthog.com` para que las funciones de interfaz de PostHog no intenten resolverse contra el proxy de ingesta.
 - El proxy externo enruta `/static/` y `/array/` a `us-assets.i.posthog.com`, y el resto de rutas a `us.i.posthog.com`; nunca reenvía `Cookie` ni `Authorization`.
 - Los eventos de conversión incluyen solo propiedades operativas mínimas, por ejemplo proveedor, número de categorías, estado de envío, posición y valor de una puja.
-- `ad_bid_modal_opened` incluye únicamente `slot_position`; `ad_auction_modal_opened` no identifica a la persona ni incluye datos de pago.
+- Los eventos de anuncios no incluyen email, nombre del anunciante, URL de destino, texto escrito ni datos de pago; solo ids, posiciones, precios, nombres de elementos, fuentes de apertura y tiempos. El detalle está en “Analítica de anuncios”.
+
+### Analítica de anuncios
+
+- Todos los nombres de eventos y propiedades viven en `modules/ads/const/analytics.ts` (`AD_ANALYTICS_EVENTS`, `AD_PLACEMENTS`, `AD_MODAL_ELEMENTS`, `AD_MODAL_CLOSE_METHODS`, `AD_MODAL_SOURCES`). El tracking pasa por `modules/ads/composables/useAdAnalytics.ts`; la lógica pura (dedupe de impresiones, sesión de modal, debounce) está en `modules/ads/utils/ad-analytics.ts`. Sin `$posthog` todo es no-op.
+- Ubicaciones (`placement`): `band_left` (banda izquierda), `right_rail` (riel derecho), `band_bottom` (banda móvil), `hunt_featured` (anuncio destacado de `/hunt`), `dashboard` (`AdsView`). `auction_modal` está reservado en el catálogo pero ningún evento lo usa todavía.
+- Impresiones: `ad_impression` se envía cuando la tarjeta es ≥50 % visible durante ≥1 s, una vez por página vista y por combinación puesto + anuncio (o `available`) + cara. Las impresiones se observan solo en cliente tras montar y no provocan re-renders ni peticiones. Las tarjetas sin `placement` (previews del formulario) no cuentan.
+- Propiedades comunes: `slot_position`, `placement`, `state` (`occupied`/`available`), `ad_id` (solo ocupados) y `price`.
+
+| Evento | Cuándo | Propiedades |
+|---|---|---|
+| `ad_impression` | Tarjeta visible (ver arriba) | `slot_position`, `placement`, `state`, `ad_id`, `price` |
+| `ad_click` | Click en un anuncio ocupado | `slot_position`, `placement`, `ad_id` |
+| `ad_available_slot_click` | Click en una tarjeta vacía en venta | `slot_position`, `placement`, `price` |
+| `ad_cta_click` | Click en “Anúnciate aquí” | `placement` |
+| `ad_bid_modal_opened` | Apertura del modal de puja | `slot_position`, `source`, `price`, `is_outbid` |
+| `ad_auction_modal_opened` | Apertura del listado de subasta | `source` |
+| `ad_modal_interaction` | Interacción con un elemento de un modal | `modal`, `element`, `slot_position`, `bid_value`, `elapsed_ms` |
+| `ad_modal_closed` | Cierre sin checkout (o con checkout como conversión) | `modal`, `method`, `last_element`, `interaction_count`, `time_open_ms`, `slot_position`, `bid_value`, `source`, `converted` |
+| `ad_checkout_started` | Redirección a Whop | `slot_position`, `bid_amount`, `source`, `elapsed_ms` |
+| `ad_checkout_failed` | Error al generar el checkout | `slot_position`, `reason` (código HTTP o `unknown`) |
+| `ad_setup_completed` | Setup del anuncio guardado | `slot_position`, `has_image` |
+| `ad_free_modal_opened` / `ad_free_checkout_started` | Flujo del pase sin anuncios | `source` |
+| `ad_preference_toggled` | Toggle de ocultar anuncios | `hidden` |
+
+- Fuentes (`source`): `band_card` (tarjeta vacía de banda o riel), `featured` (anuncio destacado), `auction_list` (RECLAMAR/OCUPAR desde el listado), `cta` (“Anúnciate aquí”), `url_action` (`?action=buy_ad`), `dashboard` (acciones del panel) y `email` (reservada; los correos de superación no llevan marca propia).
+- Elementos de modal (`element`): `slot_row`, `bid_input_focus` (una vez por apertura), `bid_increment` y `bid_decrement` (debounce de 800 ms, se envía el último valor), `checkout_button`, `reclaim_button`, `occupy_button`, `close_button`.
+- Cierres (`method`): `backdrop`, `close_button`, `route_change` (cambio de ruta con el modal abierto), `checkout` (conversión, no abandono), `to_bid_modal` (paso del listado a la puja).
+- Métricas derivadas (configurar en PostHog): CTR ocupados = `ad_click` / `ad_impression[state=occupied]`; CTR en venta = (`ad_available_slot_click` + `ad_cta_click`) / `ad_impression[state=available]`; embudo = impresión disponible → `ad_bid_modal_opened` → `ad_modal_interaction[checkout_button]` → `ad_checkout_started` → `ad_setup_completed`; abandono = `ad_modal_closed` excluyendo `method=checkout`.
 
 ### Validación
 
@@ -892,6 +935,204 @@ NOTIFIER_MAX_DAILY_MILESTONES=8
 
 ---
 
+## Ranking de proveedores en estadísticas
+
+### Contrato
+
+- `GET /api/stats` entrega `byProvider` con ingresos, cantidad de startups conectadas y revenue promedio por startup para cada proveedor.
+- `/stats` muestra el ranking de forma responsive y localizada en español e inglés.
+- El ranking muestra los logos oficiales locales de Stripe, Mercado Pago y Whop.
+- El nombre de cada proveedor enlaza a `/saas/proveedor/[slug]` (en inglés, `/saas/provider/[slug]`), que lista las startups publicadas conectadas a ese proveedor.
+- El breadcrumb de una página de proveedor enlaza “Estadísticas” / “Statistics” a la ruta localizada `/stats`.
+- Las tres páginas públicas de proveedor aparecen en el sitemap bilingüe.
+- El ranking de proveedores aparece antes de “Evolución de Visitas Acumuladas” en `/stats`.
+
+### Dominio
+
+- Los ingresos agregados usan únicamente el campo `revenue` persistido de startups publicadas con proveedor conectado; no se estima revenue desde MRR.
+- El número de startups cuenta todas las startups publicadas conectadas a cada proveedor, también las que tienen revenue cero.
+- Un perfil con `keyStatus: 'invalid'` y sincronización previa muestra que la API Key está desactualizada; sin sincronización previa, informa que el proveedor rechazó la clave sin asumir que funcionó anteriormente.
+- El uso promedio se define como ingresos acumulados divididos por startups conectadas, redondeado a dólares enteros.
+- El ranking se ordena por ingresos descendentes, luego cantidad de startups descendente y finalmente por slug.
+
+### Validación
+
+- ✅ El endpoint devuelve totales por proveedor y un promedio por startup consistente con esos totales.
+- ✅ `/stats` renderiza el ranking ordenado, responsive y con contenido localizado.
+- ✅ Cada proveedor se identifica con su logo oficial almacenado en `public/logos`.
+- ✅ Los enlaces del ranking abren la página localizada del proveedor y muestran solo startups que lo tienen conectado.
+- ✅ El breadcrumb de proveedor vuelve al ranking de estadísticas con la etiqueta traducida según el idioma activo.
+- ✅ El sitemap contiene las páginas Stripe, Mercado Pago y Whop en español e inglés.
+- ✅ El ranking de proveedores precede la evolución de visitas acumuladas.
+- ✅ Startups sin proveedor se excluyen y revenue cero se conserva en el conteo.
+- ✅ Si una clave responde `401` sin historial previo, la gráfica bloqueada informa que el proveedor rechazó la clave; con una sincronización previa, conserva la advertencia de clave desactualizada.
+
+## Integridad de visitas diarias
+
+### Contrato
+
+- El KPI y la gráfica de visitas de `/stats` cuentan vistas de perfiles SaaS públicos, en concordancia con la suma de contadores por ficha.
+- “Visitas hoy” usa el día calendario de `America/Bogota`, la misma zona horaria usada para registrar `daily_views`, independientemente de la zona horaria del navegador.
+- Las vistas por ficha y el contador diario usan incrementos atómicos en Postgres para no perder eventos simultáneos.
+
+### Dominio
+
+- Solicitudes SSR a Home, ranking, catálogo u otras páginas no se registran como vistas de perfiles.
+- Una consulta SEO (`seo=1`) y cualquier consulta con `VIEW_TRACKING_ENABLED` distinto de `true` no incrementan contadores.
+- Solicitudes de rastreadores conocidos y de precarga no incrementan los contadores de perfiles ni el total diario.
+- La función SQL `increment_daily_views` y `increment_saas_entry_views` debe estar instalada para habilitar incrementos concurrentes sin pérdida.
+
+### Validación
+
+- ✅ Las rutas no perfil no llaman al contador diario; las vistas no SEO de perfil actualizan el total diario y el contador de la ficha.
+- ✅ Los rastreadores y las precargas no cuentan como visitas de perfiles.
+- ✅ Las funciones SQL incrementan con una única operación atómica.
+
+---
+
 ## Regla de validación del agente
 
 El agente debe terminar cada uno de sus mensajes con la frase exacta: `En efecto, Adev`.
+
+
+---
+
+## Facto Hunt (Ranking Diario, Votos, Ratings, Comentarios y Carrusel)
+
+### Contrato
+
+- La ruta pública canónica del ranking de lanzamientos es `/hunt` y su equivalente localizado es `/en/hunt`. El formulario de entrada para startups nuevas es `/hunt/submit` y `/en/hunt/submit`.
+- Todo el dominio reside en `modules/hunt/` con tablas aditivas bajo RLS (`hunt_entries`, `hunt_actors`, `hunt_votes`, `hunt_ratings`, `hunt_comments`, `hunt_media`, `hunt_media_uploads`, `hunt_rate_limits`) definidas en `modules/hunt/server/db/schema.sql`.
+- La startup mantiene una única identidad y ficha pública (`/saas/[slug]`). `hunt_entries` tiene relación 1:1 con `saas_entries` sin páginas de detalle paralelas.
+- Las capturas de pantalla (`hunt_media`) se optimizan en el servidor con `sharp` (AVIF principal ≤ 350 KiB, WebP fallback ≤ 450 KiB y thumbnail WebP ≤ 90 KiB) y se almacenan en el bucket público existente `saas_logos` de Supabase Storage bajo el prefijo `hunt/[saasId]/[mediaId]/`. El registro de cargas temporales en `hunt_media_uploads` utiliza `upload_reference`.
+- Variables de entorno requeridas en servidor: `HUNT_ENABLED`, `HUNT_IDENTITY_SECRET` (≥ 32 bytes) y `HUNT_IP_HASH_SECRET` (≥ 32 bytes).
+- `/hunt` usa una cabecera editorial con fecha de ranking en `America/Bogota`, titulares serif y una composición responsive de lista principal más rail contextual. El rail se deriva del período seleccionado y no inventa métricas ni ganadores; las cadenas están localizadas en ES/EN.
+
+### Dominio
+
+- Una startup existente solo entra en Hunt cuando su fundador autenticado la activa desde `/dashboard/saas/[slug]` (`HuntSettingsCard`), completa una tagline (10–140 caracteres) y sube entre 1 y 8 screenshots.
+- Una startup nueva iniciada en `/hunt/submit` se registra primero mediante el dominio de `add-saas` respetando la deduplicación y verificación por OTP antes de poder publicarse en Hunt.
+- La identidad de interacción (`facto_hunt_actor`) es una cookie `HttpOnly` de 32 bytes cuyo digest HMAC (`HUNT_IDENTITY_SECRET`) se guarda en `hunt_actors` únicamente al realizar la primera mutación. El control de abuso aplica rate limits en Postgres por actor y prefijo IP hasheado (`HUNT_IP_HASH_SECRET`).
+- El posicionamiento en `/hunt` (`today`, `week`, `all`, calculado en `America/Bogota`) ordena por `vote_score DESC`, `upvotes_count DESC`, `rating_average DESC NULLS LAST`, `launched_at ASC` e `id ASC`. Si no hay lanzamientos en `today`, muestra el último día con lanzamientos (`isFallbackDate = true`).
+- En `/saas/[slug]`, cuando la startup tiene participación publicada en Hunt, el orden es: cabecera, acciones (voto anónimo, editar, compartir, visitar), métricas y gráfica, bloque de descripción detallada (`long_description`, texto plano ≤ 2000) y carrusel a todo el ancho, repositorio de GitHub, comentarios, tarjeta de Founder, resto del perfil y FAQ. Los comentarios muestran solo el promedio de estrellas (sin contador), un compositor de ancho completo con estrellas opcionales, hilo en una columna con paginación de 20 raíces y profundidad máxima 8 con moderación automática y tombstones. `aggregateRating` en el JSON-LD solo cuando `ratingCount > 0`.
+- Calificar y comentar requieren cuenta (correo verificado con OTP; si coincide con `founder_email`, queda vinculada al fundador); votar sigue sin cuenta. Una cuenta tiene una calificación por startup (upsert). Si el fundador verificado comenta primero, las demás opiniones se publican como respuestas en su hilo.
+- "Mira más startups" convive en dos sitios: el pie de la ficha mantiene 3 cards (`MoreStartupsSection`) y la columna derecha añade una tarjeta "startups recomendadas" con 10 (`MoreStartupsRailCard`, mismo lenguaje que "Ganadores anteriores", al final del riel, bajo el acceso a Hunt). Las 3 del pie son siempre distintas de las 10. Detalle en `spec/product-hunt-proto.md` §19.5 (migración SQL pendiente de aplicar).
+- En Home (`VisualsView.vue`), `HuntTrendingRail.vue` consume `/api/hunt/home` (máximo 5 elementos) sin desplazar el centro geométrico del bloque principal (`max-w-5xl`).
+- El cron diario `/api/hunt/maintenance` limpia uploads expirados, buckets de rate limit vencidos y objetos huérfanos bajo `hunt/`.
+- **OG de Facto Hunt**: island `components/OgImage/HuntLaunch.vue` (nuxt-og-image, Satori, 1200×630, estilo oscuro con marca FACTOSAAS.COM, etiqueta "FACTO HUNT" y acento cyan) servida en `/__og-image__/image/hunt/og/<slug>/og.png` (`200 image/png`). La declara la página técnica `pages/hunt/og/[slug].vue` (noindex, fuera del sitemap, redirige a `/saas/[slug]` en cliente; no es una ficha paralela) con datos de `GET /api/hunt/og/[slug]`, que lee los votos actuales. Muestra logo (logo guardado → favicon de Google → inicial, como `SaasLogo`), nombre, tagline, votos positivos en grande, posición del día o de la semana móvil, valoración media solo si `rating_count > 0` y la primera captura de `hunt_media`. Las props se normalizan con `normalizeHuntOgProps` (`modules/hunt/utils/og-card.ts`): JSON serializables y estables, sin NaN ni cadenas vacías, y los opcionales nulos no se envían. Telegram la recibe con `buildHuntOgImageUrl(slug, votos)`, que añade `?v=<votos>` para romper su caché por URL; `hunt_votes_milestone` la usa como foto y `hunt_launch` como foto principal con respaldo a la primera captura, a la OG de `/saas/[slug]` y a texto.
+
+### Validación
+
+- ✅ Las funciones transaccionales (`hunt_cast_vote`, `hunt_set_rating`, `hunt_create_comment`, `hunt_edit_comment`, `hunt_delete_comment`, `hunt_update_comment_status`, `hunt_publish_entry`, `hunt_reorder_media` y `consume_hunt_rate_limit`) mantienen los contadores denormalizados exactos y sin condiciones de carrera.
+- ✅ El upload, lectura por URL pública, listado y borrado de variantes AVIF/WebP/thumbnail operan sobre `saas_logos` bajo `hunt/` sin SDK de AWS.
+- ✅ La página `/hunt` presenta lanzamientos y contexto lateral en superficies oscuras, con acento cyan y composición de una columna en móvil y dos columnas en escritorio.
+- ✅ `modules/hunt/tests/og-card.test.ts` valida la normalización de props de la OG de Hunt (sin NaN/null/vacíos, valoración solo con valoraciones, prioridad de logo) y `hunt-events.test.ts` la cadena de respaldos y el `?v=<votos>`. Pendiente: comprobar en despliegue que `/__og-image__/image/hunt/og/<slug>/og.png?v=1` responde `200 image/png`.
+- ✅ `npm test` y `npm run build` pasan sin errores con `HUNT_ENABLED=true`.
+
+---
+
+## Verificación financiera por proveedores de pago
+
+### Contrato
+
+- El factory resuelve Stripe, Mercado Pago, Whop, Conekta, ePayco, Polar, Dodo Payments, Paddle y RevenueCat mediante `PaymentProviderService`.
+- Solo se persisten MRR/revenue desde una sincronización completa, autenticada y sin errores. Un historial vacío verificado se representa con arrays vacíos: suscripciones y cargos conocidos en cero dan MRR 0 y revenue 0; revenue-only conserva MRR `null`.
+- Una conexión sin endpoint de listado histórico verificable no se presenta como válida con cero. Las fallas temporales, permisos, límites y cursores repetidos conservan el último historial válido y marcan el estado de conexión como fallido.
+- Stripe, Mercado Pago, Whop, Conekta, Polar, Dodo Payments y Paddle verifican historial completo con paginación y permisos de lectura. Dodo consulta pagos, devoluciones y suscripciones con una API key limitada a lectura por recurso. ePayco enumera transacciones históricas con paginación y reporta ingresos de cobros aceptados; no infiere MRR a partir de pagos y presenta un aviso neutral porque ePayco no documenta un perfil de solo lectura separado para estas credenciales. RevenueCat valida MRR actual e ingreso agregado del proyecto con permiso de métricas; no ofrece listado de transacciones a nivel de proyecto y no se representa como historial de eventos.
+- Las credenciales se cifran en servidor. Facto no solicita permisos de escritura cuando el proveedor ofrece alcances de lectura.
+
+### Dominio
+
+- Revenue suma cobros completados/capturados netos de devoluciones y deduplicados por ID. No incluye pagos pendientes, fallidos, salidas de dinero ni revenue inferido de MRR.
+- MRR de Conekta se obtiene de suscripciones activas y planes, con intervalo/frecuencia normalizados; trials no contribuyen hasta finalizar. Un estado no cobrable recibe fecha de baja virtual. Descuentos desconocidos y un historial incompleto fallan de forma explícita.
+- Dodo Payments resta devoluciones exitosas de los pagos aprobados, normaliza ciclos recurrentes activos y usa cancelación programada como fecha de baja. RevenueCat aporta MRR e ingreso total agregado, sin generar transacciones ni puntos históricos ficticios. ePayco solo aporta revenue de transacciones aceptadas con importación completa y deja MRR en `null`.
+- El seed de `payment_providers` es idempotente y no modifica nombres/filas existentes.
+
+### Validación
+
+- ✅ Cada adapter valida estados, paginación y deduplicación, y conserva el fallo en vez de simular cero si una página queda incompleta.
+- La validación contra sandbox/productivo y aplicación remota del seed siguen pendientes; permisos e historial se documentan en `docs/informe-proveedores-pagos-latam.md`.
+
+## Categorías populares en el riel derecho
+
+### Contrato
+
+- `GET /api/categories/popular?limit=N` devuelve `PopularCategory[]` (`modules/ranking/utils/popular-categories.ts`): `{ slug: string, name: string, views: number, startups: number }`. `limit` es un entero entre 1 y 20 (por defecto 8); un valor inválido usa el valor por defecto y uno mayor se limita a 20.
+- La tarjeta `modules/ads/components/PopularCategoriesCard.vue` se renderiza en el riel derecho (`AdsRightRailSection.vue`, montado desde `layouts/default.vue`), entre el anuncio 12 y "Estadísticas" (orden completo en "Tarjetas Mundial y Estadísticas en el riel derecho"), con el título localizado `popular_categories_title` (ES: "Categorías populares", EN: "Popular categories") y un enlace "Ver todo" a `/saas`.
+
+### Dominio
+
+- Las visitas de una categoría son la suma de `saas_entries.views` de las startups con `status = 'published'` relacionadas mediante `saas_categories`. Una startup con varias categorías aporta sus visitas una vez a cada una; las startups sin categoría no cuentan.
+- El orden es `views DESC`, `startups DESC` y nombre ascendente. Visitas nulas, negativas o no numéricas cuentan como 0.
+- Cada categoría se muestra como una pill (`rounded-full`, `bg-surface-dark`, borde `white/10`), en una lista `flex-wrap` con separación de 6 px en horizontal y 8 px en vertical (`gap-x-1.5 gap-y-2`), igual que las pills esqueleto (26 px de alto), que enlaza a `/saas/categoria/[slug]` mediante `localePath`; el nombre usa `getCategoryDisplayName` según el idioma activo. La pill de la categoría abierta se marca con `aria-current="page"` y borde cian.
+- La respuesta se cachea 15 minutos en CDN. Si no hay categorías, la tarjeta no se renderiza; mientras carga muestra pills esqueleto de altura fija. La tarjeta solo aparece en el riel de escritorio (≥ 1280 px), igual que el resto de tarjetas del riel.
+
+### Validación
+
+- ✅ La agregación suma visitas por categoría, cuenta una vez las categorías repetidas de una startup, desempata por número de startups y nombre, y tolera visitas inválidas, categorías ausentes y entrada vacía (`modules/ranking/tests/popular-categories.test.ts`).
+- ✅ El límite se normaliza (por defecto 8, máximo 20) y se aplica.
+- ✅ El endpoint filtra `status = 'published'` y usa la relación `saas_categories`; la tarjeta consume `/api/categories/popular` y enlaza a `/saas/categoria/[slug]`.
+
+## Semana de lanzamientos y anuncios de columna derecha
+
+### Contrato
+
+- `GET /api/hunt/list?period=week&start=YYYY-MM-DD` devuelve los lanzamientos publicados del lunes indicado al domingo siguiente (`HuntListResponse`). Sin `start`, `period=week` conserva la ventana móvil de 7 días (ya no la usa el riel).
+- `GET /api/hunt/winners?limit=N` (1–10, por defecto 5; CDN 5 min) devuelve `HuntWinnerItem[]` para "Ganadores anteriores": el ganador de cada uno de los últimos `N` días con lanzamientos ya cerrados (`launch_date` < hoy en `America/Bogota`), del más reciente al más antiguo, con el orden de `/hunt` para elegir el ganador del día y sin startups incógnito (`modules/hunt/utils/winners.ts`). Así la tarjeta no desaparece cuando pasa una semana sin lanzamientos.
+- `/hunt/week?start=YYYY-MM-DD` renderiza `HuntWeekSection` (`modules/hunt/sections/HuntWeekSection.vue`) con `HuntCard` como tarjeta. `start` inválido o futuro se sustituye por el lunes de la semana actual.
+- `AD_SLOT_COUNT = 12` (`modules/ads/const/slots.ts`): posiciones 1–10 en el riel izquierdo y 11–12 en el derecho.
+
+### Dominio
+
+- Una semana va de lunes a domingo en `America/Bogota`; el número de semana es ISO (`isoWeekNumber`) y el título usa el año del jueves de esa semana.
+- El selector muestra las últimas 7 semanas hasta la actual; la semana abierta aparece con fondo blanco y las demás con borde punteado.
+- El contador semanal del riel derecho enlaza a `/hunt/week` (texto `week_launches_link`).
+- Orden del riel derecho (escritorio): Anúnciate (sticky) → cierre semanal → anuncio 11 → "Ganadores anteriores" → Mundial → anuncio 12 (fuera de `/hunt`) → Categorías populares → Estadísticas → Canal oficial → acceso a Hunt (fuera de `/hunt`) → startups recomendadas (solo ficha).
+- Todos los anuncios usan borde punteado (`border-style: dashed`), comprados o no.
+
+### Validación
+
+- ✅ `modules/hunt/tests/week.test.ts` cubre lunes de cada semana, numeración ISO (semana 46 de 2026 = 9 al 15 de noviembre), año ISO, normalización de `start` y las 7 semanas del selector.
+- ✅ El riel izquierdo muestra 10 anuncios y el derecho 2; el contador apunta a `/hunt/week`.
+- ✅ `modules/hunt/tests/winners.test.ts`: un lanzamiento de hace más de 7 días (Codecollab 1.0, 19/11) sigue apareciendo; un ganador por día cerrado, el día en curso no cuenta, desempates como `/hunt`, límite normalizado y el riel consume `/api/hunt/winners`.
+
+### Anuncio destacado en rutas /hunt
+
+- En `/hunt` y sus subrutas (incluida `/en/hunt`, `/hunt/week`), el anuncio 1 no ocupa el riel izquierdo: se muestra en el espacio horizontal de la lista (`FeaturedAdSlot`, tras la cuarta startup).
+- Si hay menos de 4 startups listadas, el anuncio 1 se muestra tras la última (nunca desaparece).
+- En esas rutas el primer hueco del riel izquierdo lo ocupa el anuncio 12, y la columna derecha solo muestra el 11.
+- Fuera de `/hunt`, el riel izquierdo muestra 1–10 y la columna derecha 11 y 12.
+
+## Tarjetas Mundial y Estadísticas en el riel derecho
+
+### Contrato
+
+- `GET /api/stats/rail?limit=N` (`server/api/stats/rail.get.ts`) devuelve `RailOverview` (`modules/ranking/utils/rail-overview.ts`): `{ countries: RailCountry[], stats: RailStats }`, con `RailCountry = { slug, name, flag, isoCode, totalRevenue, startupsCount }` y `RailStats = { totalRevenue, startups, viewsWeek, huntLaunchesWeek: number | null }`. `limit` va de 3 a 5 (por defecto 5). Caché CDN de 15 minutos, como `/api/categories/popular`.
+- `WorldRankingRailCard.vue` ("Mundial" / "World Cup") muestra el top de países con bandera (flagcdn), nombre localizado (`Intl.DisplayNames` según el idioma activo, con el nombre guardado de respaldo) y total compacto en USD; cada fila enlaza a `/saas/pais/[slug]` y "Ver todo" al ranking mundialista `/saas/pais`.
+- `StatsRailCard.vue` ("Estadísticas" / "Statistics") sigue la skill `facto-design` y la familia de KPI de `/stats`: una métrica protagonista, la facturación verificada, con etiqueta en mayúsculas `tracking-widest` (10 px, `text-neutral-400`, punto verde) y cifra serif de 32 px en verde (`emerald-400`) con el prefijo "$" pequeño y atenuado; debajo, separadas por una línea fina, filas secundarias con etiqueta sans extralight (`tracking-[0.08em]`, `text-neutral-400`, nunca truncada) y valor serif blanco de 15 px: startups, visitas de los últimos 7 días y, si Hunt está activo (`huntLaunchesWeek` no es `null`), lanzamientos de la semana. Un 0 se muestra atenuado (`opacity-40`), como en `/stats`. Sin iconos ni pastillas de color: el verde de la facturación es el único acento. Todas las cifras usan cifras tabulares. El esqueleto reproduce la misma estructura y altura. Etiquetas: "Facturación verificada" (con `title` "Facturación verificada…", clave `stats_rail_revenue_hint`), "Startups", "Visitas · 7 días", "Lanzamientos esta semana" / EN "Verified revenue", "Startups", "Visits · 7 days", "Launches this week". "Ver todo" enlaza a `/stats`. En `WorldRankingRailCard` el total de cada país va en verde (facturación) con el mismo alto de fila.
+- Ambas comparten una sola petición (`useRailOverview`, `useLazyFetch` con key `facto-rail-overview`): no bloquean el SSR, no duplican fetches y no tocan el ciclo de render de los anuncios. Mismo lenguaje que "Ganadores anteriores" (superficie `bg-surface-elevated`, borde `white/10`, cabecera de 11 px con "Ver todo" en cian) y esqueletos de altura fija. Textos en `modules/hunt/locales/{es,en}.json` (`world_rail_title`, `stats_rail_*`).
+- Orden del riel: Anúnciate → cierre semanal → anuncio 11 → Ganadores anteriores → Mundial → anuncio 12 → Categorías populares → Estadísticas → Canal oficial → acceso a Hunt → startups recomendadas. Cada anuncio va justo encima de la tarjeta a la que precede. En `/hunt` el anuncio 12 no está en el riel derecho (va al izquierdo): Mundial pasa directamente a Categorías populares y desaparece el acceso a Hunt, así que el riel no crece. Solo cambia la posición de los anuncios en el template, no su ciclo de render.
+
+### Dominio
+
+- Mundial: mismas reglas que `/api/countries/leaderboard`: startups publicadas y **no incógnito**, primer país de la startup (se omite `global`), suma de `revenue` ≥ 0 solo con proveedor conectado; todas cuentan en `startupsCount`. Orden: facturación DESC, startups DESC, slug.
+- Estadísticas: mismas reglas que `/stats`: facturación verificada = suma de `revenue` redondeado de startups publicadas con MRR > 0 o revenue > 0; startups = publicadas (incluidas incógnito, porque solo se muestra el total); visitas = suma de `daily_views` de los 7 días que terminan hoy (`America/Bogota`); lanzamientos = `hunt_entries` publicados (sin incógnito) de lunes a domingo de la semana actual, o `null` (no se muestra) si Hunt está desactivado o la consulta falla. No se inventan datos: sin respuesta, la tarjeta no se renderiza.
+- Para limitar la altura del riel: Mundial se oculta en `/saas/pais` (`/en/saas/country`) y sus subrutas; Estadísticas se oculta en `/stats` y en la ficha `/saas/[slug]` (donde va "startups recomendadas"). Las mismas reglas valen en móvil/tablet.
+- Móvil y tablet (< 1280 px): la variante `inline` de `AdsRightRailSection` (montada en `layouts/default.vue` antes del footer y, en la home, en `VisualsView.vue` entre el ranking y las categorías) muestra, sin anuncios ni Anúnciate: cierre semanal → Ganadores anteriores → Mundial → Categorías populares → Estadísticas → acceso a Hunt (fuera de `/hunt`) → Canal oficial → startups recomendadas (solo ficha). Una columna a ancho completo; desde 640 px, rejilla de 2 columnas. Usa los mismos componentes y la misma key `facto-rail-overview` (sin fetch duplicado). El riel es `display: none` por debajo de 1280 px y la variante inline lo es desde 1280 px, así que nunca salen duplicadas.
+- Canal oficial (@factosaas): título "Canal oficial" / "Official channel"; texto `telegram_desc` "Suscríbete a lanzamientos, hitos y movimientos del ranking." / "Subscribe to launches, milestones and ranking moves."; CTA "ABRIR CANAL" / "OPEN CHANNEL". Igual en escritorio y móvil. El `TelegramPopup` (`telegram_popup.description`) dice: "Suscríbete a los lanzamientos de Facto Hunt, hitos de votos, movimientos del ranking, startups nuevas y un resumen periódico." / "Subscribe to Facto Hunt launches, vote milestones, ranking moves, new startups and a regular recap."
+
+### Validación
+
+- ✅ `modules/ranking/tests/rail-overview.test.ts`: suma por país, exclusión de incógnito y `global`, desempates, reglas de facturación verificada, ventana de 7 días de visitas, `limit`, nombres localizados, formato compacto, caché de 15 min y fetch compartido.
+- Pendiente: revisión visual a 1280 px en `/`, `/hunt`, `/saas/[slug]`, `/stats` y `/saas/pais`.
+
+## Dashboard de edición: bloque Facto Hunt y columnas laterales
+- `HuntSettingsCard` se renderiza en `EditSaasView` justo después de `EditSaasBasicCard`. Muestra la descripción de beneficios, un botón «Activar en Hunt» al 100 % de ancho y el panel de screenshots.
+- El panel de screenshots (hasta 8 imágenes) está siempre visible. La primera subida crea de forma implícita el borrador `hunt_entries`; el campo de frase y el botón de publicar solo aparecen tras activar o si la entrada ya existía. Las capturas se muestran en la ficha pública solo cuando la entrada está publicada.
+- Con los rieles laterales activos (≥1280 px) los `<main>` del dashboard usan `min-w-0` para no desbordarse bajo la columna derecha, y `DashboardSidebar` usa `w-52` (`2xl:w-56`).
+- ✅ Verificado a 1280 px: sin solapamiento con los rieles en `/dashboard/saas/[slug]`, `/dashboard/founder`, `/dashboard/startups`, `/dashboard/ads`, `/hunt` y `/saas/[slug]`.
+
+## Página /stats con riel derecho
+
+- Con el riel activo (≥ 1280 px) el contenido central es más estrecho, así que la vista no supone el ancho completo: KPI en `grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5` (Países ocupa 2 columnas en móvil), tarjetas y rejillas con `min-w-0`, subtítulos de KPI con `line-clamp-2` en vez de `truncate`, y en la KPI de MRR la etiqueta y el badge "Pasarelas verificadas" en un `flex-wrap` (el badge baja de línea si no cabe, sin solaparse).
+- Las cabeceras de las tarjetas de gráficas (`modules/stats/components/cards/*`) usan `flex flex-wrap items-start justify-between`: los toggles Todo / 90d / 30d (`StatsRangePills`, `shrink-0`) bajan de línea antes de desbordar.

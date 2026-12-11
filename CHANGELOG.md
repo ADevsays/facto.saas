@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [Cierre, Validación y Activación de Facto Hunt] - 2026-11-07
+
+- **Configuración y Activación de Facto Hunt**:
+  - Configuración de secretos HMAC independientes (`HUNT_IDENTITY_SECRET` y `HUNT_IP_HASH_SECRET`) de 32 bytes y habilitación de `HUNT_ENABLED=true`.
+- **Base de Datos y Funciones Transaccionales (`modules/hunt/server/db/schema.sql`)**:
+  - Resolución de ambigüedad de `rating_count` en `hunt_set_rating` (`UPDATE hunt_entries AS he ...`) y actualización idempotente de `hunt_create_comment` en Supabase `FactoSaas Recap`.
+- **Build, Pruebas y Smoke Test E2E**:
+  - Corrección de importación de `supabase` en `modules/hunt/server/api/hunt/entries/[id]/publish.post.ts` usando `~/server/lib/supabase`.
+  - Suite de pruebas en `modules/hunt/tests/hunt.test.ts` y smoke test completo contra el bucket público `saas_logos` bajo `hunt/` (AVIF/WebP/thumbnail) y RPCs de publicación, votos, ratings y comentarios.
+
 ## [Hitos de Visitas en Telegram y OG Image Dinámica] - 2026-10-19
 
 - **Notificación Reactiva de Hitos de Visitas a Telegram**:

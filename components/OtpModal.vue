@@ -2,6 +2,7 @@
 import { ref, nextTick, onUnmounted, watch } from 'vue'
 import { useOtpModal } from '~/composables/useOtpModal'
 import { useFounderSession } from '~/composables/useFounderSession'
+import OtpCodeInput from '~/ui/components/OtpCodeInput.vue'
 
 const { isOpen, config, close } = useOtpModal()
 const { checkSession, startups } = useFounderSession()
@@ -16,8 +17,8 @@ const loading = ref(false)
 const error = ref('')
 let errorTimer: ReturnType<typeof setTimeout> | null = null
 
-const otpDigits = ref<string[]>(['', '', '', '', '', ''])
-const otpRefs = ref<HTMLInputElement[]>([])
+const otpCode = ref('')
+const otpInput = ref<InstanceType<typeof OtpCodeInput> | null>(null)
 const resendCountdown = ref(0)
 let resendTimer: ReturnType<typeof setInterval> | null = null
 
@@ -28,7 +29,7 @@ watch(isOpen, (val) => {
   if (val) {
     step.value = 'email'
     email.value = config.value.email || ''
-    otpDigits.value = ['', '', '', '', '', '']
+    otpCode.value = ''
     error.value = ''
   } else {
     if (resendTimer) clearInterval(resendTimer)
@@ -91,9 +92,7 @@ async function handleSendOtp() {
 
     step.value = 'otp'
     startResendCountdown()
-    nextTick(() => {
-      otpRefs.value[0]?.focus()
-    })
+    nextTick(() => otpInput.value?.focus(0))
   } catch (err: any) {
     showError(err.data?.message || err.data?.statusMessage || err.message || t('auth.err_send'))
   } finally {
@@ -101,37 +100,8 @@ async function handleSendOtp() {
   }
 }
 
-function onOtpInput(index: number, event: Event) {
-  const target = event.target as HTMLInputElement
-  const val = target.value.replace(/\D/g, '')
-
-  if (val.length > 1) {
-    const chars = val.split('').slice(0, 6)
-    chars.forEach((c, i) => {
-      if (index + i < 6) otpDigits.value[index + i] = c
-    })
-    const nextIdx = Math.min(index + chars.length, 5)
-    otpRefs.value[nextIdx]?.focus()
-  } else {
-    otpDigits.value[index] = val
-    if (val && index < 5) {
-      otpRefs.value[index + 1]?.focus()
-    }
-  }
-
-  if (otpDigits.value.every(d => d !== '')) {
-    submitOtp()
-  }
-}
-
-function onOtpKeydown(index: number, event: KeyboardEvent) {
-  if (event.key === 'Backspace' && !otpDigits.value[index] && index > 0) {
-    otpRefs.value[index - 1]?.focus()
-  }
-}
-
 async function submitOtp() {
-  const code = otpDigits.value.join('')
+  const code = otpCode.value
   if (code.length < 6) {
     showError(t('auth.err_code_length'))
     return
@@ -142,11 +112,10 @@ async function submitOtp() {
   const cleanEmail = email.value.trim().toLowerCase()
 
   try {
-    let result: any
     if (config.value.verifyOtpFn) {
-      result = await config.value.verifyOtpFn(cleanEmail, code)
+      await config.value.verifyOtpFn(cleanEmail, code)
     } else {
-      result = await $fetch('/api/auth/verify-otp', {
+      await $fetch('/api/auth/verify-otp', {
         method: 'POST',
         body: {
           email: cleanEmail,
@@ -160,8 +129,7 @@ async function submitOtp() {
 
     if (config.value.onSuccess) {
       await config.value.onSuccess({
-        email: cleanEmail,
-        token: result?.token
+        email: cleanEmail
       })
       handleClose()
     } else {
@@ -174,10 +142,7 @@ async function submitOtp() {
     }
   } catch (err: any) {
     showError(err.data?.message || err.data?.statusMessage || err.message || t('auth.err_invalid_code'))
-    otpDigits.value = ['', '', '', '', '', '']
-    nextTick(() => {
-      otpRefs.value[0]?.focus()
-    })
+    otpInput.value?.clear()
   } finally {
     loading.value = false
   }
@@ -191,20 +156,22 @@ async function submitOtp() {
     </Transition>
 
     <Transition name="fade">
-      <div v-if="isOpen" class="fixed inset-0 z-[100] flex items-center justify-center p-4 pointer-events-none" @click.self="handleClose">
-        <div class="relative w-full max-w-[440px] bg-[#0c0c10] border border-white/10 rounded-3xl p-6 md:p-8 shadow-[0_30px_100px_rgba(0,0,0,0.85)] flex flex-col pointer-events-auto">
+      <div v-if="isOpen" class="otp-sheet-wrap fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 pointer-events-none" @click.self="handleClose">
+        <div class="otp-sheet relative w-full sm:max-w-[440px] max-h-[92dvh] overflow-y-auto overscroll-contain bg-[#0c0c10] border border-white/10 border-b-0 sm:border-b rounded-t-3xl sm:rounded-3xl px-5 pt-7 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-8 shadow-[0_30px_100px_rgba(0,0,0,0.85)] flex flex-col pointer-events-auto">
+          <!-- Tirador (solo móvil) -->
+          <span class="sm:hidden absolute top-2.5 left-1/2 -translate-x-1/2 h-1 w-10 rounded-full bg-white/15" aria-hidden="true" />
           <!-- Close button -->
           <button
             type="button"
             @click="handleClose"
-            class="absolute top-5 right-5 text-neutral-400 hover:text-white p-1 rounded-full hover:bg-white/5 transition-colors cursor-pointer"
+            aria-label="Cerrar" class="absolute top-4 right-3 sm:top-5 sm:right-5 text-neutral-400 hover:text-white p-2.5 sm:p-1 rounded-full hover:bg-white/5 transition-colors cursor-pointer"
           >
             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
           </button>
 
           <!-- Step 1: Email -->
           <div v-if="step === 'email'" class="flex flex-col">
-            <div class="mb-6">
+            <div class="mb-5 sm:mb-6 pr-8">
               <span class="text-[10px] font-mono tracking-widest text-[#00D4FF] uppercase block mb-1.5">
                 {{ config.badge || t('auth.badge') }}
               </span>
@@ -226,7 +193,7 @@ async function submitOtp() {
                   type="email"
                   required
                   :placeholder="config.emailPlaceholder || t('auth.email_placeholder')"
-                  class="w-full px-4 py-3 rounded-2xl bg-white/[0.03] border border-white/10 text-white placeholder-neutral-500 text-sm focus:outline-none focus:border-[#00D4FF]/60 focus:bg-white/[0.05] transition-all"
+                  class="w-full px-4 py-3.5 sm:py-3 rounded-2xl bg-white/[0.03] border border-white/10 text-white placeholder-neutral-500 text-base sm:text-sm focus:outline-none focus:border-[#00D4FF]/60 focus:bg-white/[0.05] transition-all"
                 />
               </div>
 
@@ -237,7 +204,7 @@ async function submitOtp() {
               <button
                 type="submit"
                 :disabled="loading"
-                class="w-full py-3 px-4 rounded-2xl bg-white text-black font-medium text-sm hover:scale-[1.01] active:scale-[0.99] transition-all duration-300 shadow-[0_0_20px_rgba(255,255,255,0.2)] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                class="w-full h-12 px-4 rounded-2xl bg-white text-black font-medium text-sm hover:scale-[1.01] active:scale-[0.99] transition-all duration-300 shadow-[0_0_20px_rgba(255,255,255,0.2)] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
               >
                 <span v-if="loading" class="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
                 <span>{{ loading ? ((config.submitButtonText || config.sendButtonText) ? 'Enviando...' : t('auth.sending_code')) : (config.submitButtonText || config.sendButtonText || t('auth.send_code')) }}</span>
@@ -247,7 +214,7 @@ async function submitOtp() {
 
           <!-- Step 2: OTP -->
           <div v-else class="flex flex-col">
-            <div class="mb-6">
+            <div class="mb-5 sm:mb-6 pr-8">
               <span class="text-[10px] font-mono tracking-widest text-[#00D4FF] uppercase block mb-1.5">
                 {{ config.otpBadge || t('auth.otp_badge') }}
               </span>
@@ -260,21 +227,8 @@ async function submitOtp() {
               </p>
             </div>
 
-            <div class="space-y-5">
-              <div class="flex justify-between gap-2">
-                <input
-                  v-for="(_, idx) in otpDigits"
-                  :key="idx"
-                  :ref="(el) => { if (el) otpRefs[idx] = el as HTMLInputElement }"
-                  v-model="otpDigits[idx]"
-                  type="text"
-                  maxlength="1"
-                  inputmode="numeric"
-                  @input="onOtpInput(idx, $event)"
-                  @keydown="onOtpKeydown(idx, $event)"
-                  class="w-11 h-13 text-center text-lg font-mono font-bold text-[#00D4FF] rounded-2xl bg-white/[0.03] border border-white/10 focus:outline-none focus:border-[#00D4FF] focus:bg-[#00D4FF]/5 transition-all"
-                />
-              </div>
+            <div class="space-y-4 sm:space-y-5">
+              <OtpCodeInput ref="otpInput" v-model="otpCode" :disabled="loading" @complete="submitOtp" />
 
               <div v-if="error" class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-400">
                 {{ error }}
@@ -284,17 +238,17 @@ async function submitOtp() {
                 type="button"
                 @click="submitOtp"
                 :disabled="loading"
-                class="w-full py-3 px-4 rounded-2xl bg-white text-black font-medium text-sm hover:scale-[1.01] active:scale-[0.99] transition-all duration-300 shadow-[0_0_20px_rgba(255,255,255,0.2)] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                class="w-full h-12 px-4 rounded-2xl bg-white text-black font-medium text-sm hover:scale-[1.01] active:scale-[0.99] transition-all duration-300 shadow-[0_0_20px_rgba(255,255,255,0.2)] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
               >
                 <span v-if="loading" class="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
                 <span>{{ loading ? (config.verifyButtonText ? 'Verificando...' : t('auth.verifying')) : (config.verifyButtonText || t('auth.verify_btn')) }}</span>
               </button>
 
-              <div class="flex items-center justify-between text-xs pt-2">
+              <div class="flex items-center justify-between text-xs sm:text-sm pt-1">
                 <button
                   type="button"
                   @click="step = 'email'"
-                  class="text-neutral-400 hover:text-white transition-colors cursor-pointer"
+                  class="py-2.5 -my-2.5 text-neutral-400 hover:text-white transition-colors cursor-pointer"
                 >
                   {{ t('auth.change_email') }}
                 </button>
@@ -302,7 +256,7 @@ async function submitOtp() {
                   type="button"
                   :disabled="resendCountdown > 0 || loading"
                   @click="handleSendOtp"
-                  class="text-neutral-400 hover:text-[#00D4FF] disabled:opacity-40 disabled:hover:text-neutral-400 transition-colors cursor-pointer"
+                  class="py-2.5 -my-2.5 text-neutral-400 hover:text-[#00D4FF] disabled:opacity-40 disabled:hover:text-neutral-400 transition-colors cursor-pointer"
                 >
                   {{ resendCountdown > 0 ? t('auth.resend_in', { seconds: resendCountdown }) : t('auth.resend_code') }}
                 </button>
@@ -333,5 +287,11 @@ async function submitOtp() {
 .fade-leave-to {
   opacity: 0;
   transform: scale(0.96) translateY(8px);
+}
+@media (max-width: 639px) {
+  .fade-enter-from,
+  .fade-leave-to {
+    transform: translateY(40px);
+  }
 }
 </style>

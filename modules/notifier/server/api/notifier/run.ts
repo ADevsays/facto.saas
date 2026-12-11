@@ -1,13 +1,16 @@
 import { NotifierOrchestrator } from '../../services/notifier.orchestrator'
+import { assertSecret, requireMethod } from '~/server/utils/secretGuard'
 
+/**
+ * MANUAL / DIAGNOSTIC trigger only (solo secreto de admin).
+ * No cron calls this endpoint anymore (the 15-min cron was removed in 64ea2cd).
+ * Ranking moves are now detected reactively after every persisted `mrr` write
+ * (see services/ranking-move-notifier.service.ts). Country/visits records move to
+ * the daily cron. Use `?dryRun=1` to inspect what the full cycle would emit.
+ */
 export default defineEventHandler(async (event) => {
-  const authHeader = getHeader(event, 'authorization')?.replace(/^Bearer\s+/i, '')
-  const adminKey = getHeader(event, 'x-admin-key') || authHeader || getQuery(event).secret
-  const expectedSecret = process.env.CRON_SECRET || process.env.ADMIN_SECRET_KEY
-
-  if (expectedSecret && adminKey !== expectedSecret) {
-    throw createError({ statusCode: 401, message: 'Unauthorized: Invalid admin or cron key' })
-  }
+  requireMethod(event, ['GET', 'POST'])
+  assertSecret(event, process.env.ADMIN_SECRET_KEY, { headerNames: ['authorization', 'x-admin-key'] })
 
   const query = getQuery(event)
   const isDryRun = query.dryRun === 'true' || query.dryRun === '1'
@@ -22,10 +25,8 @@ export default defineEventHandler(async (event) => {
       success: true,
       data: result
     }
-  } catch (err: any) {
-    throw createError({
-      statusCode: 500,
-      message: err.message || 'Error executing notifier cycle'
-    })
+  } catch (err) {
+    console.error('[notifier/run] error:', (err as Error)?.message)
+    throw createError({ statusCode: 500, statusMessage: 'Error ejecutando el ciclo del notifier' })
   }
 })

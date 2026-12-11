@@ -1,48 +1,28 @@
 import { supabase } from '~/server/lib/supabase'
-import { whopService } from '~/server/services/whop'
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody<{ token: string; email?: string }>(event)
+  const body = await readBody<{ token?: unknown; email?: unknown }>(event)
+  const token = typeof body?.token === 'string' ? body.token.trim() : ''
+  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
 
-  if (!body?.token) {
-    throw createError({ statusCode: 400, message: 'Token is required' })
+  if (!token || !token.startsWith('ad_free_') || !email) {
+    throw createError({ statusCode: 400, statusMessage: 'Token y correo son obligatorios' })
   }
 
-  const founderCookie = getCookie(event, 'facto_founder_token')
-  let resolvedEmail = body.email?.trim().toLowerCase() || ''
+  // Solo lectura: este endpoint nunca crea membresías con datos del cliente.
+  // Una compra ad-free cuenta solo si el webhook verificado la dejó activa para ese correo.
+  const { data, error } = await supabase
+    .from('whop_memberships')
+    .select('id')
+    .eq('id', token)
+    .eq('email', email)
+    .eq('status', 'active')
+    .maybeSingle()
 
-  if (!resolvedEmail && founderCookie) {
-    const { data: session } = await supabase
-      .from('founder_sessions')
-      .select('founder_email, expires_at')
-      .eq('token', founderCookie)
-      .single()
-
-    if (session && new Date(session.expires_at) > new Date()) {
-      resolvedEmail = session.founder_email.trim().toLowerCase()
-    }
+  if (error) {
+    console.error('[AdFree Verify] Error consultando la membresía:', error.message)
+    throw createError({ statusCode: 500, statusMessage: 'No fue posible verificar el pago. Intenta de nuevo.' })
   }
 
-  if (!resolvedEmail) {
-    resolvedEmail = 'ad_free_supporter@factosaas.com'
-  }
-
-  const membershipId = `mem_ad_free_${Date.now()}`
-  const userId = `usr_ad_free_${Date.now()}`
-
-  try {
-    await whopService.activateMembership(
-      { id: userId, email: resolvedEmail },
-      membershipId,
-      body.token
-    )
-  } catch (err: any) {
-    console.warn('[AdFree Verify] Non-fatal activation notice:', err?.message)
-  }
-
-  return {
-    ok: true,
-    adFree: true,
-    token: body.token
-  }
+  return { ok: true, adFree: data !== null }
 })

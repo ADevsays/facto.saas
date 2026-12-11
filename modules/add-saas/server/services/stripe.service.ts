@@ -1,3 +1,4 @@
+import { allowFakeProviderKeys } from '../utils/fake-provider-keys'
 import type { PaymentProviderService, ProviderValidationResult } from '~/modules/add-saas/types'
 import { convertToUsd } from '~/server/utils/currency'
 
@@ -17,14 +18,19 @@ interface StripeSubscription {
  * Pro-rata Stripe charges (e.g. mid-cycle upgrades) are excluded by design.
  * Subscription-level discounts (percent_off / amount_off) are applied when present.
  */
-async function calcMrrFromPrice(sub: StripeSubscription): Promise<number> {
+async function calcMrrFromPrice(sub: StripeSubscription, productId?: string | null): Promise<number> {
   if (sub.status === 'trialing') return 0
 
   let total = 0
   for (const item of sub.items.data) {
+    // Con un producto elegido, solo cuentan los items de ese producto (no toda la suscripción)
+    if (productId && item.price?.product !== productId) continue
     const amount = item.price.unit_amount * item.quantity
     const interval = item.price.recurring.interval
-    let monthly = interval === 'year' ? amount / 12 : interval === 'week' ? amount * 4.33 : amount
+    // interval_count: "cada 12 meses" no es mensual. Se normaliza al valor de un mes.
+    const count = Math.max(1, Number((item.price.recurring as any).interval_count) || 1)
+    const perInterval = interval === 'year' ? amount / 12 : interval === 'week' ? amount * 4.33 : interval === 'day' ? amount * 30 : amount
+    let monthly = perInterval / count
 
     const discounts = (sub as any).discounts || (sub.discount ? [sub.discount] : [])
     for (const discount of discounts) {
@@ -36,6 +42,8 @@ async function calcMrrFromPrice(sub: StripeSubscription): Promise<number> {
           let monthlyAmountOff = coupon.amount_off
           if (interval === 'year') monthlyAmountOff = monthlyAmountOff / 12
           if (interval === 'week') monthlyAmountOff = monthlyAmountOff * 4.33
+          if (interval === 'day') monthlyAmountOff = monthlyAmountOff * 30
+          monthlyAmountOff = monthlyAmountOff / count
           monthly = Math.max(0, monthly - monthlyAmountOff)
         }
       }
@@ -77,7 +85,7 @@ export const stripeService: PaymentProviderService = {
   },
 
   async getMrr(rawApiKey: string): Promise<ProviderValidationResult> {
-    if (rawApiKey === 'sk_test_facto') return { valid: true, mrr: 12500, currency: 'USD' }
+    if (rawApiKey === 'sk_test_facto' && allowFakeProviderKeys()) return { valid: true, mrr: 12500, currency: 'USD' }
 
     let apiKey = rawApiKey
     let productId: string | null = null
@@ -100,7 +108,7 @@ export const stripeService: PaymentProviderService = {
 
       let mrr = 0
       for (const sub of data) {
-        mrr += await calcMrrFromPrice(sub)
+        mrr += await calcMrrFromPrice(sub, productId)
       }
       return { valid: true, mrr: Math.round(mrr), currency: 'USD' }
     } catch (e: unknown) {
@@ -111,7 +119,7 @@ export const stripeService: PaymentProviderService = {
   },
 
   async getHistory(rawApiKey: string): Promise<any> {
-    if (rawApiKey === 'sk_test_facto') {
+    if (rawApiKey === 'sk_test_facto' && allowFakeProviderKeys()) {
       const nowSec = Math.floor(Date.now() / 1000)
       const daySec = 24 * 60 * 60
 
@@ -166,11 +174,12 @@ export const stripeService: PaymentProviderService = {
       const subscriptions = (await Promise.all(subsData.map(async (s: any) => {
         let canceledAt = s.canceled_at
         if (!canceledAt && (s.status === 'canceled' || s.status === 'unpaid' || s.status === 'incomplete_expired')) {
-          canceledAt = s.created
+          // Sin canceled_at: la mejor aproximación es cuándo terminó realmente; created solo como último recurso
+          canceledAt = s.ended_at || s.cancel_at || s.current_period_end || s.created
         }
 
         const effectiveCreated = s.trial_end ? Math.max(s.created, s.trial_end) : s.created
-        const currentMrr = await calcMrrFromPrice(s)
+        const currentMrr = await calcMrrFromPrice(s, productId)
         const finalCanceledAt = canceledAt && s.status !== 'active' && s.status !== 'trialing' ? canceledAt : null
         const interval = s.items?.data?.[0]?.price?.recurring?.interval ?? 'month'
 

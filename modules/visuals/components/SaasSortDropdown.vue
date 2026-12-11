@@ -16,7 +16,7 @@ defineEmits(['toggle', 'select'])
       <button 
         type="button"
         @click="$emit('toggle')" 
-        class="flex items-center justify-between gap-3 bg-white/[0.04] border border-white/10 hover:border-white/20 text-white rounded-xl px-4 py-2.5 text-xs font-sans tracking-wide transition-all duration-300 cursor-pointer w-full sm:w-auto sm:min-w-[150px]"
+        class="flex items-center justify-between gap-3 bg-surface-home-card border border-white/10 hover:border-white/20 text-white rounded-xl px-4 py-2.5 text-xs font-sans tracking-wide transition-all duration-300 cursor-pointer w-full sm:w-auto sm:min-w-[150px]"
       >
         <span>{{ currentLabel }}</span>
         <svg width="10" height="6" viewBox="0 0 10 6" fill="none" class="text-neutral-400 transition-transform duration-300 shrink-0" :class="{ 'rotate-180': isOpen }">

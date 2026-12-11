@@ -7,15 +7,15 @@ const localePath = useLocalePath()
 </script>
 
 <template>
-  <div class="mt-4 flex flex-col items-center justify-center gap-8">
+  <div class="mt-0 flex flex-col items-center justify-center gap-4">
     <div class="flex items-center justify-center gap-3">
-      <img src="/favicon.svg" alt="Facto" class="w-9 h-9 opacity-90 mt-1" />
-      <span class="facto-logo font-serif text-3xl md:text-[2.5rem] tracking-tight leading-none select-none">
+      <img src="/favicon.svg" alt="Facto" class="w-9 h-9 lg:w-[4.5rem] lg:h-[4.5rem] opacity-90 mt-1" />
+      <span class="facto-logo font-serif text-3xl md:text-[2.5rem] lg:text-[3.5rem] tracking-tight leading-none select-none">
         Facto
       </span>
     </div>
     <div class="flex flex-col items-center justify-center gap-3 sm:gap-4">
-      <h1 class="text-neutral-300 font-serif font-medium tracking-tight text-2xl md:text-3xl text-center">
+      <h1 class="text-neutral-300 font-serif font-medium tracking-tight text-2xl md:text-[2rem] lg:text-[2.125rem] text-center">
         {{ t.home_header.title_start }} <span class="font-bold px-1">{{ t.home_header.title_highlight }}</span> {{ t.home_header.title_end }}
       </h1>
       <p class="text-neutral-400 font-sans font-normal text-sm md:text-base text-center max-w-2xl px-4">

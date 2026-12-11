@@ -1,4 +1,5 @@
 import { supabase } from '~/server/lib/supabase'
+import { SEARCH_TERM_MAX_LENGTH, sanitizeSearchTerm } from '~/modules/ranking/utils/search-term'
 
 function parseMrr(query: string): number | null {
   const clean = query.trim().replace(/^[$\s]+/, '').toLowerCase()
@@ -52,7 +53,8 @@ function formatItem(item: FormatInput) {
 
 export default defineEventHandler(async (event) => {
   const queryParams = getQuery(event)
-  const q = (queryParams.q as string | undefined)?.trim() ?? ''
+  const rawQ = typeof queryParams.q === 'string' ? queryParams.q : ''
+  const q = rawQ.trim().slice(0, SEARCH_TERM_MAX_LENGTH)
 
   if (!q) {
     return []
@@ -74,19 +76,25 @@ export default defineEventHandler(async (event) => {
       .eq('status', 'published')
       .limit(20)
 
-    if (error) throw createError({ statusCode: 500, message: error.message })
+    if (error) throw createError({ statusCode: 500, message: 'Búsqueda no disponible' })
     dbResults = data ?? []
   } else {
+    // Término saneado para los filtros `.or()`: sin separadores de la sintaxis y con % _ escapados.
+    const term = sanitizeSearchTerm(q)
+    if (!term) {
+      return []
+    }
+
     const { data: matchedCategories, error: catError } = await supabase
       .from('categories')
       .select('id')
-      .or(`name.ilike.%${q}%,slug.ilike.%${q}%`)
+      .or(`name.ilike.%${term}%,slug.ilike.%${term}%`)
 
-    if (catError) throw createError({ statusCode: 500, message: catError.message })
+    if (catError) throw createError({ statusCode: 500, message: 'Búsqueda no disponible' })
 
     const orConditions = [
-      `name.ilike.%${q}%`,
-      `startup_type.ilike.%${q}%`
+      `name.ilike.%${term}%`,
+      `startup_type.ilike.%${term}%`
     ]
 
     if (matchedCategories && matchedCategories.length > 0) {
@@ -112,7 +120,7 @@ export default defineEventHandler(async (event) => {
       .eq('status', 'published')
       .limit(20)
 
-    if (error) throw createError({ statusCode: 500, message: error.message })
+    if (error) throw createError({ statusCode: 500, message: 'Búsqueda no disponible' })
     dbResults = data ?? []
   }
 

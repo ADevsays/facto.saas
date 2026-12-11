@@ -38,6 +38,8 @@ export function useMercadoPagoAuth(onSuccess: (mrr: number) => void) {
   // Handle message listener
   if (process.client) {
     const handleMessage = (event: MessageEvent) => {
+      // Solo mensajes de nuestro propio origen (el popup del callback vive en el mismo dominio)
+      if (event.origin !== window.location.origin) return
       if (event.data?.type === 'MP_AUTH_SUCCESS') {
         onSuccess(event.data.mrr)
         isMpConnecting.value = false

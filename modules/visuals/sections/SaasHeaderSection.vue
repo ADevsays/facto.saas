@@ -3,6 +3,7 @@ import { ROUTES } from '~/utils/routes'
 import { computed } from 'vue'
 import { getGemColor } from '~/ui/const/gems'
 import { getCategoryDisplayName } from '~/utils/categories'
+import { safeHttpUrl } from '~/utils/safeUrl'
 import SaasLogo from '~/ui/components/SaasLogo.vue'
 import ShareModal from '../components/ShareModal.vue'
 import { useShareModal } from '../composables/useShareModal'
@@ -11,6 +12,8 @@ import { useRoute } from 'vue-router'
 
 import es from '../locales/es.json'
 import en from '../locales/en.json'
+import HuntRatingSummary from '~/modules/hunt/components/HuntRatingSummary.vue'
+import type { HuntEntrySummary } from '~/modules/hunt/types'
 const { t, locale } = useLanguage({ es, en })
 const localePath = useLocalePath()
 
@@ -27,6 +30,7 @@ const props = defineProps<{
     currency?: string
   }
   isVerifiedOwner?: boolean
+  hunt?: Pick<HuntEntrySummary, 'entryId' | 'score' | 'upvotes' | 'downvotes' | 'viewerVote' | 'ratingAverage' | 'ratingCount'> | null
 }>()
 
 const emit = defineEmits<{
@@ -39,16 +43,13 @@ const gemColor = computed(() => {
 })
 
 const trackedWebsiteUrl = computed(() => {
-  if (!props.saas.websiteUrl) return null
-  try {
-    const url = new URL(props.saas.websiteUrl)
-    url.searchParams.set('ref', 'facto')
-    url.searchParams.set('utm_source', 'factosaas.com')
-    url.searchParams.set('utm_medium', 'ranking')
-    return url.toString()
-  } catch (e) {
-    return props.saas.websiteUrl
-  }
+  const safe = safeHttpUrl(props.saas.websiteUrl)
+  if (!safe) return null
+  const url = new URL(safe)
+  url.searchParams.set('ref', 'facto')
+  url.searchParams.set('utm_source', 'factosaas.com')
+  url.searchParams.set('utm_medium', 'ranking')
+  return url.toString()
 })
 
 const { openShare } = useShareModal()
@@ -88,9 +89,12 @@ const handleShare = () => {
           :priority="true"
         />
 
-        <h1 class="font-serif text-[5.5vw] md:text-[2.25rem] leading-none tracking-tight text-left">
-          {{ saas.name || t.profile.header.anonymous }}
-        </h1>
+        <div class="flex min-w-0 flex-col items-start">
+          <h1 class="font-serif text-[5.5vw] md:text-[2.25rem] leading-none tracking-tight text-left">
+            {{ saas.name || t.profile.header.anonymous }}
+          </h1>
+          <HuntRatingSummary v-if="hunt && hunt.ratingCount > 0 && hunt.ratingAverage !== null" :rating-average="hunt.ratingAverage" :rating-count="hunt.ratingCount" class="mt-2" />
+        </div>
       </div>
 
       <!-- Buttons -->
@@ -122,7 +126,7 @@ const handleShare = () => {
             <line x1="12" y1="2" x2="12" y2="15"></line>
           </svg>
         </button>
-        <a v-if="trackedWebsiteUrl" :href="trackedWebsiteUrl" target="_blank" rel="noopener noreferrer" class="shrink-0 group relative inline-flex items-center gap-2 md:gap-3 bg-white text-black font-bold uppercase tracking-widest text-[10px] md:text-xs rounded-full px-3.5 py-2 md:px-4.5 md:py-2.5 transition-all duration-700 hover:scale-[1.03]" style="box-shadow: 0 0 15px rgba(255, 255, 255, 0.5), 0 0 30px rgba(0, 212, 255, 0.3)">
+        <a v-if="trackedWebsiteUrl" :href="trackedWebsiteUrl" target="_blank" rel="noopener noreferrer nofollow" class="shrink-0 group relative inline-flex items-center gap-2 md:gap-3 bg-white text-black font-bold uppercase tracking-widest text-[10px] md:text-xs rounded-full px-3.5 py-2 md:px-4.5 md:py-2.5 transition-all duration-700 hover:scale-[1.03]" style="box-shadow: 0 0 15px rgba(255, 255, 255, 0.5), 0 0 30px rgba(0, 212, 255, 0.3)">
           {{ t.profile.header.visit }}
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="transition-transform duration-500 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
             <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>

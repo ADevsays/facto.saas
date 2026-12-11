@@ -20,7 +20,7 @@ defineProps<{
 </script>
 
 <template>
-  <section class="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full">
+  <section class="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full min-w-0">
     <!-- 1. Startups Acumuladas (2 Cols) -->
     <StatsStartupsCard
       :daily="timeline.daily"

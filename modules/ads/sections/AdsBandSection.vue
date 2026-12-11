@@ -1,264 +1,90 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import type { AdSlot } from '../types'
 import AdCard from '../components/AdCard.vue'
 import AdEmptyCard from '../components/AdEmptyCard.vue'
-import AdCtaCard from '../components/AdCtaCard.vue'
 import { useAdsSlots } from '../composables/useAdsSlots'
-import { useAdsDirection } from '../composables/useAdsDirection'
+import { getAdSlotBasePrice } from '../const/slots'
 import { useAddAdModal } from '~/composables/useAddAdModal'
-import type { AdSlot } from '../types'
+import type { AdPlacement } from '../const/analytics'
 
+const props = withDefaults(defineProps<{ placement?: AdPlacement }>(), { placement: 'band_left' })
+
+const { openBuy } = useAddAdModal()
+const { safeSlots } = useAdsSlots()
+
+const turn = ref(0)
+const paused = ref(false)
+const reducedMotion = ref(false)
 const route = useRoute()
-const isDashboard = computed(() => route.path.includes('/dashboard'))
-const { openBuy, openAuctionList } = useAddAdModal()
-const { safeSlots, topSlots, freeSlotsCount } = useAdsSlots()
-const { getDirection } = useAdsDirection()
-
-// Desktop track: full 20 slots tripled
-const trackDesktop = computed<AdSlot[]>(() => [
-  ...safeSlots.value,
-  ...safeSlots.value,
-  ...safeSlots.value
-])
-
-// Mobile track: top 10 slots (#1 to #10) tripled
-const trackMobile = computed<AdSlot[]>(() => [
-  ...topSlots.value,
-  ...topSlots.value,
-  ...topSlots.value
-])
-
-const sectionRef = ref<HTMLElement | null>(null)
-const trackDesktopRef = ref<HTMLElement | null>(null)
-const trackMobileRef = ref<HTMLElement | null>(null)
-const isHovered = ref(false)
-
-let rafId: number
-let desktopPos = 0
-let mobilePos = 0
-let lastTime = 0
-let autoDirection = 1
-
-let userScrollTimeout: ReturnType<typeof setTimeout>
-let isUserScrolling = false
-let autoScrollReady = false
-const SPEED = 28
-const INITIAL_DELAY = 2500
-
-function wrap(pos: number, limit: number) {
-  if (limit <= 0) return pos
-  while (pos >= limit) pos -= limit
-  while (pos < 0) pos += limit
-  return pos
-}
-
-function tick(timestamp: number) {
-  if (!lastTime) lastTime = timestamp
-  const dt = Math.min((timestamp - lastTime) / 1000, 0.1)
-  lastTime = timestamp
-
-  if (autoScrollReady && !isHovered.value && !isUserScrolling) {
-    if (trackDesktopRef.value) {
-      const limit = trackDesktopRef.value.scrollWidth / 3
-      if (limit > 0) {
-        desktopPos = wrap(desktopPos + autoDirection * SPEED * dt, limit)
-        trackDesktopRef.value.style.transform = `translateX(${-desktopPos}px)`
-      }
+const onHuntRoute = computed(() => /^(\/en)?\/hunt(\/|$)/.test(route.path))
+const railSlots = computed<AdSlot[]>(() => {
+  const slots = safeSlots.value
+  return onHuntRoute.value ? [slots[11], ...slots.slice(1, 10)].filter((slot): slot is AdSlot => Boolean(slot)) : slots.slice(0, 10)
+})
+const pairs = computed(() => railSlots.value.slice(0, 5).map((front, index) => [front, railSlots.value[index + 5] || front]))
+let timer: ReturnType<typeof setInterval> | undefined
+let motionQuery: MediaQueryList | undefined
+function syncMotion() { reducedMotion.value = motionQuery?.matches ?? false }
+function startTimer() {
+  clearInterval(timer)
+  timer = setInterval(() => {
+    if (!paused.value && !reducedMotion.value && !document.hidden) {
+      turn.value = turn.value === 0 ? 1 : 0
     }
-    if (trackMobileRef.value) {
-      const limitMobile = trackMobileRef.value.scrollWidth / 3
-      if (limitMobile > 0) {
-        mobilePos = wrap(mobilePos + autoDirection * SPEED * 0.9 * dt, limitMobile)
-        trackMobileRef.value.style.transform = `translateX(${-mobilePos}px)`
-      }
-    }
-  }
-  rafId = requestAnimationFrame(tick)
+  }, 12000)
 }
-
-function onWheel(e: WheelEvent) {
-  e.preventDefault()
-  autoScrollReady = true
-  if (trackDesktopRef.value) {
-    const limit = trackDesktopRef.value.scrollWidth / 3
-    desktopPos = wrap(desktopPos + e.deltaX + e.deltaY * 0.3, limit)
-  }
-  if (trackMobileRef.value) {
-    const limitMobile = trackMobileRef.value.scrollWidth / 3
-    mobilePos = wrap(mobilePos + e.deltaX + e.deltaY * 0.3, limitMobile)
-  }
-  isUserScrolling = true
-  clearTimeout(userScrollTimeout)
-  userScrollTimeout = setTimeout(() => { isUserScrolling = false }, 1200)
-}
-
-let isDragging = false
-let dragStartX = 0
-let dragMoved = false
-const DRAG_THRESHOLD = 5
-
-function onPointerDown(e: PointerEvent) {
-  isDragging = true
-  dragStartX = e.clientX
-  dragMoved = false
-  autoScrollReady = true
-  isUserScrolling = true
-  clearTimeout(userScrollTimeout)
-}
-
-function onPointerMove(e: PointerEvent) {
-  if (!isDragging) return
-  const dx = e.clientX - dragStartX
-  if (Math.abs(dx) > DRAG_THRESHOLD) dragMoved = true
-  if (!dragMoved) return
-
-  dragStartX = e.clientX
-  if (trackDesktopRef.value) {
-    const limit = trackDesktopRef.value.scrollWidth / 3
-    desktopPos = wrap(desktopPos - dx, limit)
-    trackDesktopRef.value.style.transform = `translateX(${-desktopPos}px)`
-  }
-  if (trackMobileRef.value) {
-    const limitMobile = trackMobileRef.value.scrollWidth / 3
-    mobilePos = wrap(mobilePos - dx, limitMobile)
-    trackMobileRef.value.style.transform = `translateX(${-mobilePos}px)`
+function onVisibilityChange() {
+  if (document.hidden) {
+    clearInterval(timer)
+  } else {
+    startTimer()
   }
 }
-
-function onPointerUp() {
-  if (!isDragging) return
-  isDragging = false
-  clearTimeout(userScrollTimeout)
-  userScrollTimeout = setTimeout(() => { isUserScrolling = false }, 1200)
-}
-
-function onClickCapture(e: MouseEvent) {
-  if (dragMoved) {
-    e.preventDefault()
-    e.stopPropagation()
-  }
-}
-
-function onEmptySlotClick(pos: number) {
-  if (dragMoved) return
-  const slotData = safeSlots.value.find(s => s.position === pos)
-  const price = slotData?.currentPrice ?? (pos === 1 ? 10 : 1)
-  openBuy(pos, price)
-}
-
-let delayTimeout: ReturnType<typeof setTimeout>
-
 onMounted(() => {
-  autoDirection = getDirection()
-  const el = sectionRef.value
-  if (el) {
-    el.addEventListener('wheel', onWheel, { passive: false })
-    el.addEventListener('pointerdown', onPointerDown)
-    el.addEventListener('click', onClickCapture, true)
-  }
-  document.addEventListener('pointermove', onPointerMove)
-  document.addEventListener('pointerup', onPointerUp)
-  document.addEventListener('pointercancel', onPointerUp)
-  rafId = requestAnimationFrame(tick)
-  delayTimeout = setTimeout(() => { autoScrollReady = true }, INITIAL_DELAY)
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  syncMotion()
+  motionQuery.addEventListener('change', syncMotion)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  startTimer()
 })
-
 onUnmounted(() => {
-  const el = sectionRef.value
-  if (el) {
-    el.removeEventListener('wheel', onWheel)
-    el.removeEventListener('pointerdown', onPointerDown)
-    el.removeEventListener('click', onClickCapture, true)
-  }
-  document.removeEventListener('pointermove', onPointerMove)
-  document.removeEventListener('pointerup', onPointerUp)
-  document.removeEventListener('pointercancel', onPointerUp)
-  cancelAnimationFrame(rafId)
-  clearTimeout(userScrollTimeout)
-  clearTimeout(delayTimeout)
+  clearInterval(timer)
+  motionQuery?.removeEventListener('change', syncMotion)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
+function onEmptySlotClick(position: number) {
+  const slot = safeSlots.value.find(item => item.position === position)
+  openBuy(position, slot?.currentPrice ?? getAdSlotBasePrice(position), null, 'band_card')
+}
 </script>
 
 <template>
-  <section
-    ref="sectionRef"
-    :class="[
-      'w-full overflow-hidden py-4 md:py-5 border-y border-white/5 bg-[#030305]/90 backdrop-blur-md',
-      isDashboard ? 'relative' : 'sticky top-0 z-20'
-    ]"
-    @mouseenter="isHovered = true"
-    @mouseleave="isHovered = false"
-  >
-    <!-- Desktop Layout: Full 20 Slots with Sticky CTA -->
-    <div class="hidden md:block relative w-full overflow-hidden">
-      <div ref="trackDesktopRef" class="ads-track">
-        <template v-for="(slot, i) in trackDesktop" :key="`desktop-${slot.position}-${i}`">
-          <AdCard
-            v-if="!slot.isAvailable && slot.ad"
-            v-bind="slot.ad"
-            :position="slot.position"
-          />
-          <AdEmptyCard
-            v-else
-            :position="slot.position"
-            :price="slot.currentPrice"
-            @click="onEmptySlotClick"
-          />
-        </template>
-      </div>
-
-      <!-- Desktop CTA overlay -->
-      <div
-        class="absolute right-0 top-0 bottom-0 flex items-center pr-4 pl-16 pointer-events-none"
-        style="background: linear-gradient(to right, transparent, #030305bb 30%, #030305f0 60%, #030305 100%);"
-      >
-        <AdCtaCard
-          :free-slots="freeSlotsCount"
-          @click="openAuctionList"
-          class="pointer-events-auto cursor-pointer"
-        />
+  <aside class="ads-rail" aria-label="Anuncios" @mouseenter="paused = true" @mouseleave="paused = false" @focusin="paused = true" @focusout="paused = false">
+    <div class="ads-grid">
+      <div v-for="(pair, index) in pairs" :key="index" class="ad-scene">
+        <div class="ad-rotor" :style="{ transform: `rotateY(${turn * 180}deg)` }">
+          <div v-for="(slot, face) in pair" :key="face" class="ad-face" :class="{ 'ad-face--back': face === 1 }" :inert="turn % 2 !== face" :aria-hidden="turn % 2 !== face">
+            <AdCard v-if="!slot.isAvailable && slot.ad" v-bind="slot.ad" :position="slot.position" :ad-id="slot.ad.id" :slot-price="slot.nextPrice" :placement="props.placement" :face="face" :face-visible="turn % 2 === face" rail />
+            <AdEmptyCard v-else :position="slot.position" :price="slot.currentPrice" :placement="props.placement" :face="face" :face-visible="turn % 2 === face" rail @click="onEmptySlotClick" />
+          </div>
+        </div>
       </div>
     </div>
-
-    <!-- Mobile Layout: Top 10 Slots (#1 to #10) in a single thin row -->
-    <div class="block md:hidden overflow-hidden w-full relative">
-      <div ref="trackMobileRef" class="ads-track-mobile">
-        <template v-for="(slot, i) in trackMobile" :key="`mobile-${slot.position}-${i}`">
-          <AdCard
-            v-if="!slot.isAvailable && slot.ad"
-            v-bind="slot.ad"
-            :position="slot.position"
-          />
-          <AdEmptyCard
-            v-else
-            :position="slot.position"
-            :price="slot.currentPrice"
-            @click="onEmptySlotClick"
-          />
-        </template>
-      </div>
-    </div>
-  </section>
+  </aside>
 </template>
 
 <style scoped>
-.ads-track {
-  display: flex;
-  gap: 1rem;
-  padding: 0 1rem;
-  width: max-content;
-  will-change: transform;
-  touch-action: none;
-  cursor: grab;
+.ads-rail { display: none; padding: 12px 16px; }
+.ads-grid { display: grid; grid-template-columns: repeat(5, 240px); gap: 20px; overflow-x: auto; padding-block: 2px; }
+.ad-scene { aspect-ratio: 277 / 153; min-height: 0; perspective: 1000px; container-type: inline-size; }
+.ad-rotor { position: relative; height: 100%; width: 100%; transform-style: preserve-3d; transition: transform 900ms cubic-bezier(.4, 0, .2, 1); }
+.ad-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.ad-face--back { transform: rotateY(180deg); }
+@media (min-width: 1280px) {
+  .ads-rail { position: fixed; inset: 0 auto 0 0; z-index: 20; width: var(--ad-rail-width); height: 100dvh; display: flex; flex-direction: column; overflow: visible; padding-right: 6px; }
+  .ads-grid { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: calc(clamp(8px, 1.4dvh, 20px) + 5px); overflow: visible; padding-block: 0; }
+  .ad-scene { aspect-ratio: auto; height: 100%; }
 }
-
-.ads-track-mobile {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0 0.5rem;
-  width: max-content;
-  will-change: transform;
-  touch-action: none;
-  cursor: grab;
-}
+@media (prefers-reduced-motion: reduce) { .ad-rotor { transition: none; } }
 </style>

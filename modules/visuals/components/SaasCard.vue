@@ -32,7 +32,7 @@ const cardStyle = computed(() => ({
 <template>
   <NuxtLink 
     :to="localePath(`/saas/${props.slug || slugify(props.name)}`)"
-    class="saas-card group shrink-0 w-64 rounded-xl border border-white/20 bg-white/[0.08] backdrop-blur-sm py-[18px] px-3.5 flex flex-col gap-2 cursor-pointer transition-all duration-500"
+    class="saas-card group shrink-0 w-64 rounded-xl border border-white/20 bg-surface-home-card backdrop-blur-sm py-[18px] px-3.5 flex flex-col gap-2 cursor-pointer transition-all duration-500"
     :class="{ 'has-glow': hasGlow }"
     :style="cardStyle"
   >
@@ -84,7 +84,7 @@ const cardStyle = computed(() => ({
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at -10% 50%, color-mix(in srgb, var(--glow) 10%, transparent) 0%, transparent 80%);
+  background: radial-gradient(circle at -10% 50%, color-mix(in srgb, var(--glow) 19.5%, transparent) 0%, transparent 80%);
   z-index: 0;
   pointer-events: none;
 }

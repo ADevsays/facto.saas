@@ -13,16 +13,20 @@ import EditSaasBentoCard from '../components/EditSaasBentoCard.vue'
 import EditSaasGithubCard from '../components/EditSaasGithubCard.vue'
 import EditSaasFaqCard from '../components/EditSaasFaqCard.vue'
 import EditSaasToast from '../components/EditSaasToast.vue'
+import HuntSettingsCard from '~/modules/hunt/components/HuntSettingsCard.vue'
 import es from '../locales/es.json'
 import en from '../locales/en.json'
 
 const { t } = useLanguage({ es, en })
 const route = useRoute()
 const slug = computed(() => route.params.slug as string)
+const runtimeConfig = useRuntimeConfig()
+const huntCard = ref<InstanceType<typeof HuntSettingsCard> | null>(null)
 
 const { founder, startups, checkSession } = useFounderSession()
 const {
   loading,
+  startup,
   saving,
   savedSuccess,
   errorMessage,
@@ -34,6 +38,7 @@ const {
   categorySlugs,
   countrySlug,
   isHidden,
+  isPendingReview,
   mrr,
   provider,
   apiKey,
@@ -63,6 +68,12 @@ const {
   saveStartup
 } = useDashboardStartup()
 
+// "Guardar cambios" guarda también Hunt (texto pendiente e imágenes en curso).
+async function saveAll() {
+  await saveStartup()
+  await huntCard.value?.save()
+}
+
 onMounted(async () => {
   await checkSession()
   if (slug.value) {
@@ -84,7 +95,7 @@ onMounted(async () => {
         :avatar-url="founder?.avatar_url"
         :founder-email="founder?.email"
         :founder-name="founder?.name"
-        @save="saveStartup"
+        @save="saveAll"
       />
 
       <!-- Main Workspace (Sidebar + Form Content) -->
@@ -95,7 +106,7 @@ onMounted(async () => {
           :startups-count="startups.length"
         />
 
-        <main class="flex-1 w-full max-w-4xl space-y-10">
+        <main class="flex-1 min-w-0 w-full max-w-4xl space-y-10">
           <EditSaasSkeleton v-if="loading" />
 
           <div v-else class="space-y-10 animate-fade-in">
@@ -139,6 +150,8 @@ onMounted(async () => {
                 :open-mp-auth="openMpAuth"
               />
 
+              <HuntSettingsCard ref="huntCard" v-if="runtimeConfig.public.huntEnabled && startup?.id" :saas-id="startup.id" />
+
               <!-- Block 2: Value Proposition & Growth -->
               <EditSaasBentoCard
                 v-model:problem-solved="problemSolved"
@@ -170,7 +183,11 @@ onMounted(async () => {
               />
 
               <!-- Block 5: Visibility Toggle Card (Hide vs Show) -->
+              <div v-if="isPendingReview" class="rounded-xl border border-amber-400/20 bg-amber-400/5 p-5 text-sm text-amber-100">
+                {{ t.visibility.pending_review_notice }}
+              </div>
               <VisibilityToggleCard
+                v-else
                 :is-hidden="isHidden"
                 :saving="saving"
                 @toggle="toggleVisibility"

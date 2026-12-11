@@ -1,3 +1,4 @@
+import { allowFakeProviderKeys } from '../utils/fake-provider-keys'
 import https from 'node:https'
 import type { PaymentProviderService, ProviderValidationResult } from '~/modules/add-saas/types'
 import { convertToUsd } from '~/server/utils/currency'
@@ -156,20 +157,20 @@ function failure(error: unknown): ProviderValidationResult {
 
 export const epaycoService: PaymentProviderService = {
   async validate(apiKey) {
-    if (apiKey === 'epayco_test_facto') return { valid: true, mrr: null, currency: 'USD' }
+    if (apiKey === 'epayco_test_facto' && allowFakeProviderKeys()) return { valid: true, mrr: null, currency: 'USD' }
     try {
       await getHistoryForKey(apiKey)
       return { valid: true, mrr: null, currency: 'USD' }
     } catch (error) { return failure(error) }
   },
   async getMrr(apiKey) {
-    if (apiKey === 'epayco_test_facto') return { valid: true, mrr: null, currency: 'USD' }
+    if (apiKey === 'epayco_test_facto' && allowFakeProviderKeys()) return { valid: true, mrr: null, currency: 'USD' }
     try {
       await getHistoryForKey(apiKey)
       return { valid: true, mrr: null, currency: 'USD' }
     } catch (error) { return failure(error) }
   },
   async getHistory(apiKey) {
-    return apiKey === 'epayco_test_facto' ? mockHistory() : getHistoryForKey(apiKey)
+    return apiKey === 'epayco_test_facto' && allowFakeProviderKeys() ? mockHistory() : getHistoryForKey(apiKey)
   },
 }

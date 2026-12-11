@@ -23,17 +23,22 @@ function withTimeout<T>(request: Promise<T>, timeoutMs: number): Promise<T> {
 async function getCachedSlots() {
   if (cachedSlots && Date.now() < cacheExpiresAt) return cachedSlots
 
-  pendingSlots ||= withTimeout(adsService.getAuctionSlots(), ADS_SSR_TIMEOUT_MS)
-    .then((slots) => {
-      cachedSlots = slots
-      cacheExpiresAt = Date.now() + 15_000
-      return slots
-    })
-    .finally(() => {
-      pendingSlots = null
-    })
+  if (!pendingSlots) {
+    // La consulta real sigue en segundo plano aunque el SSR expire, para poblar la caché
+    const request = adsService.getAuctionSlots()
+      .then((slots) => {
+        cachedSlots = slots
+        cacheExpiresAt = Date.now() + 15_000
+        return slots
+      })
+      .finally(() => {
+        pendingSlots = null
+      })
+    request.catch(() => {})
+    pendingSlots = request
+  }
 
-  return pendingSlots
+  return withTimeout(pendingSlots, ADS_SSR_TIMEOUT_MS)
 }
 
 export default defineNuxtPlugin(async () => {
@@ -42,7 +47,9 @@ export default defineNuxtPlugin(async () => {
     try {
       slotsState.value = await getCachedSlots()
     } catch (err) {
-      console.error('[AdsSlotsPlugin] Failed to preload slots on server:', err)
+      // Degradación esperada (spec): el SSR continúa con slots vacíos. Solo se registra el mensaje,
+      // nunca el objeto Error, para no romper la serialización de logs de Nuxt (DevalueError).
+      console.warn('[AdsSlotsPlugin] Slots no disponibles en SSR:', err instanceof Error ? err.message : String(err))
     }
   }
 })

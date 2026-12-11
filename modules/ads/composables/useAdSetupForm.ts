@@ -1,11 +1,13 @@
 import { ref } from 'vue'
 import type { Ref } from 'vue'
+import { useAdAnalytics } from './useAdAnalytics'
 
 export function useAdSetupForm(options: {
   selectedSlot: Ref<number>
   onSuccess?: () => void
 }) {
   const { selectedSlot, onSuccess } = options
+  const analytics = useAdAnalytics()
 
   const email = ref('')
   const activeToken = ref<string | null>(null)
@@ -42,10 +44,10 @@ export function useAdSetupForm(options: {
         params: { token }
       })
       if (res?.ok) {
+        // El correo ya no se devuelve (era una fuga): el comprador lo escribe y el servidor lo compara con el del pago.
         activeToken.value = token
-        if (res.membership?.email) {
-          email.value = res.membership.email
-        }
+        // El puesto lo fija el pago, no la URL.
+        if (Number.isInteger(res.slot)) selectedSlot.value = res.slot
       }
     } catch (err: any) {
       setupError.value = err.data?.statusMessage || 'No se encontró un pago activo para este token o ya fue utilizado.'
@@ -55,11 +57,11 @@ export function useAdSetupForm(options: {
   }
 
   async function handleFileUpload(file: File) {
-    const allowedExts = ['png', 'jpg', 'jpeg', 'webp', 'svg', 'gif', 'ico']
+    const allowedExts = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'ico']
     const fileExt = (file.name.split('.').pop() || '').toLowerCase()
 
     if (!file.type.startsWith('image/') && !allowedExts.includes(fileExt)) {
-      uploadError.value = `El formato ".${fileExt || 'desconocido'}" no es compatible. Por favor sube una imagen en formato PNG, JPG, WEBP o SVG.`
+      uploadError.value = `El formato ".${fileExt || 'desconocido'}" no es compatible. Por favor sube una imagen en formato PNG, JPG, WEBP, GIF o ICO.`
       return
     }
 
@@ -78,6 +80,7 @@ export function useAdSetupForm(options: {
     try {
       const res = await $fetch<{ imageUrl: string }>('/api/ads/upload', {
         method: 'POST',
+        params: { token: activeToken.value || '' },
         body: formData
       })
       if (res?.imageUrl) {
@@ -90,7 +93,7 @@ export function useAdSetupForm(options: {
     }
   }
 
-  async function submitSetup(customPrice?: number | null) {
+  async function submitSetup() {
     if (!form.value.name || !form.value.url) return
     isSubmitting.value = true
     setupError.value = ''
@@ -111,13 +114,13 @@ export function useAdSetupForm(options: {
           description: form.value.description,
           url: cleanUrl,
           image_url: form.value.image_url,
-          position: selectedSlot.value,
-          price: customPrice || undefined
+          position: selectedSlot.value
         }
       })
 
       await refreshNuxtData('ads-slots-list')
       setupSuccess.value = true
+      analytics.trackSetupCompleted({ slotPosition: selectedSlot.value, hasImage: Boolean(form.value.image_url) })
 
       if (typeof window !== 'undefined') {
         window.history.replaceState({}, document.title, window.location.pathname)

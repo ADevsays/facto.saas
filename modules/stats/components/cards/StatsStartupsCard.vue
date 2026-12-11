@@ -34,9 +34,9 @@ const formatNumber = (val: number) => {
 </script>
 
 <template>
-  <div class="lg:col-span-2 p-6 sm:p-7 rounded-3xl border border-white/10 bg-surface-elevated hover:bg-surface-elevated-hover hover:border-white/20 transition-all duration-300 flex flex-col justify-between gap-6 group">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5 pb-4">
-      <div>
+  <div class="lg:col-span-2 min-w-0 p-6 sm:p-7 rounded-3xl border border-white/10 bg-surface-elevated hover:bg-surface-elevated-hover hover:border-white/20 transition-all duration-300 flex flex-col justify-between gap-6 group">
+    <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b border-white/5 pb-4 min-w-0">
+      <div class="min-w-0">
         <div class="flex items-center gap-2">
           <svg class="w-4 h-4 text-[#00D4FF] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/>

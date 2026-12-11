@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Lead } from '../types/lead'
+import { safeHref } from '~/utils/safeUrl'
 
 const MOTIVATION_LABELS: Record<string, string> = {
     reach: 'Aumentar alcance',
@@ -21,12 +22,15 @@ defineProps<{ lead: Lead }>()
         <td class="px-6 py-4 text-sm text-white/70 font-medium">{{ lead.email }}</td>
         <td class="px-6 py-4">
             <a
-                :href="lead.startup_url"
+                v-if="safeHref(lead.startup_url)"
+                :href="safeHref(lead.startup_url)"
                 target="_blank"
+                rel="noopener noreferrer nofollow"
                 class="text-sm text-gray-500 hover:text-cyan-400 transition-colors"
             >
                 {{ lead.startup_url.replace(/^https?:\/\//, '') }}
             </a>
+            <span v-else class="text-sm text-gray-500 break-all">{{ lead.startup_url }}</span>
         </td>
         <td class="px-6 py-4 text-sm text-gray-500">{{ lead.gateway }}</td>
         <td class="px-6 py-4 text-sm text-gray-500">{{ MOTIVATION_LABELS[lead.motivation] ?? lead.motivation }}</td>

@@ -1,13 +1,17 @@
 import { useAddSaasModal } from '~/composables/useAddSaasModal'
 import { useSaasList } from '~/composables/useSaasList'
+import { SingleFlight } from '../utils/submission'
+import type { PaymentProvider } from '../types'
 
 export function useAddSaasForm() {
-  const { close, prefillData } = useAddSaasModal()
+  const { close, prefillData, source } = useAddSaasModal()
   const { $posthog } = useNuxtApp()
   
-  const provider = ref<'stripe' | 'mercadopago' | 'whop' | 'none'>('stripe')
+  const provider = ref<PaymentProvider | 'none'>('stripe')
   const apiKey = ref('')
   const detectedMrr = ref<number | null>(null)
+  const huntTagline = ref('')
+  const huntLongDescription = ref('')
   
   const form = ref({
     id: undefined as string | undefined,
@@ -26,6 +30,7 @@ export function useAddSaasForm() {
   const success = ref(false)
   const error = ref('')
   const publishedData = ref<any>(null)
+  const submitGate = new SingleFlight<void>()
 
   function applyPrefill() {
     if (!prefillData.value) return
@@ -46,26 +51,44 @@ export function useAddSaasForm() {
     if (val) applyPrefill()
   }, { immediate: true })
 
-  async function onSubmit() {
-    if (!form.value.name || !form.value.categorySlugs.length || !form.value.founderEmail) {
-      error.value = 'Por favor completa los campos obligatorios.'
-      setTimeout(() => { error.value = '' }, 4000)
-      return
-    }
+  function onSubmit() {
+    return submitGate.run(async () => {
+      if (!form.value.name || !form.value.categorySlugs.length || !form.value.founderEmail) {
+        error.value = 'Por favor completa los campos obligatorios.'
+        setTimeout(() => { error.value = '' }, 4000)
+        return
+      }
+      if (source.value === 'hunt' && huntTagline.value.trim().length < 10) {
+        error.value = 'La frase de lanzamiento debe tener al menos 10 caracteres.'
+        setTimeout(() => { error.value = '' }, 4000)
+        return
+      }
+      if (source.value === 'hunt' && huntLongDescription.value.length > 2000) {
+        error.value = 'La descripción detallada permite hasta 2000 caracteres.'
+        setTimeout(() => { error.value = '' }, 4000)
+        return
+      }
+      if (huntTagline.value.length > 140) {
+        error.value = 'La frase de lanzamiento permite hasta 140 caracteres.'
+        setTimeout(() => { error.value = '' }, 4000)
+        return
+      }
 
-    loading.value = true
-    error.value = ''
+      loading.value = true
+      error.value = ''
 
-    try {
+      try {
       const payload = {
         ...form.value,
         id: form.value.id,
         providerSlug: provider.value === 'none' ? undefined : provider.value,
         providerKey: apiKey.value || undefined,
-        isIncognito: false
+        isIncognito: false,
+        source: source.value,
+        hunt: source.value === 'hunt' ? { tagline: huntTagline.value.trim(), longDescription: huntLongDescription.value.trim() || null } : undefined
       }
 
-      const response = await $fetch<any>('/api/publish', {
+      const response = await $fetch<any>(source.value === 'hunt' ? '/api/hunt/submit' : '/api/publish', {
         method: 'POST',
         body: payload
       })
@@ -94,12 +117,13 @@ export function useAddSaasForm() {
           }, 2500)
         }
       }, 400)
-    } catch (e: any) {
-      error.value = e.data?.message || 'Error al publicar. Inténtalo de nuevo.'
-      setTimeout(() => { error.value = '' }, 5000)
-    } finally {
-      loading.value = false
-    }
+      } catch (e: any) {
+        error.value = e.data?.message || 'Error al publicar. Inténtalo de nuevo.'
+        setTimeout(() => { error.value = '' }, 5000)
+      } finally {
+        loading.value = false
+      }
+    })
   }
 
   function reset() {
@@ -108,6 +132,8 @@ export function useAddSaasForm() {
     form.value = { id: undefined, name: '', websiteUrl: '', founderEmail: '', founderName: undefined, categorySlugs: [], countrySlug: 'global', logoUrl: undefined, logoFileBase64: undefined, startupType: undefined }
     error.value = ''
     detectedMrr.value = null
+    huntTagline.value = ''
+    huntLongDescription.value = ''
     publishedData.value = null
   }
 
@@ -115,6 +141,8 @@ export function useAddSaasForm() {
     provider,
     apiKey,
     detectedMrr,
+    huntTagline,
+    huntLongDescription,
     form,
     loading,
     success,

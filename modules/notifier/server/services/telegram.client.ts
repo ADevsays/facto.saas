@@ -173,6 +173,46 @@ export class TelegramClient {
   }
 
   /**
+   * Sends a photo (by public URL) with an HTML caption (<= 1024 chars). Respects dry-run.
+   */
+  async sendPhoto(options: {
+    chatId?: string | number
+    photoUrl: string
+    caption?: string
+    parseMode?: 'HTML' | 'MarkdownV2'
+  }): Promise<TelegramMessageResult> {
+    const chatId = options.chatId || this.defaultChannelId
+    if (this.dryRun) {
+      return {
+        message_id: Math.floor(Date.now() / 1000),
+        date: Math.floor(Date.now() / 1000),
+        chat: { id: Number(chatId) || 0, title: 'Dry Run Channel', type: 'channel' }
+      }
+    }
+    if (!this.botToken) throw new Error('Telegram bot token is not configured (TELEGRAM_BOT_TOKEN is missing)')
+    if (!chatId) throw new Error('Telegram target chatId is not specified')
+    if (options.caption && options.caption.length > 1024) throw new Error('Photo caption exceeds 1024 characters')
+
+    await this.enforceRateLimit()
+    const url = `${NOTIFIER_CONFIG.telegramApiBase}/bot${this.botToken}/sendPhoto`
+    const response = await this.fetchFn(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        photo: options.photoUrl,
+        caption: options.caption,
+        parse_mode: options.parseMode || 'HTML'
+      })
+    })
+    const data = await response.json() as TelegramResponse<TelegramMessageResult>
+    if (!data.ok || !data.result) {
+      throw new Error(`Telegram sendPhoto failed: ${data.description || response.status}`)
+    }
+    return data.result
+  }
+
+  /**
    * Sends an urgent alert message directly to the admin chat.
    */
   async sendAdminAlert(message: string): Promise<void> {

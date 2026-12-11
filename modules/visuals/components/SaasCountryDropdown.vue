@@ -45,7 +45,7 @@ const otherCountries = computed(() => sortedCountries.value.filter(c => (c.start
     <button 
       type="button"
       @click="$emit('toggle')" 
-      class="flex items-center justify-center bg-white/[0.04] border border-white/10 hover:border-white/20 rounded-xl h-[38px] w-[46px] sm:w-[50px] transition-all duration-300 cursor-pointer min-w-[46px] sm:min-w-[50px] shrink-0"
+      class="flex items-center justify-center bg-surface-home-card border border-white/10 hover:border-white/20 rounded-xl h-[38px] w-[46px] sm:w-[50px] transition-all duration-300 cursor-pointer min-w-[46px] sm:min-w-[50px] shrink-0"
       :class="isOpen ? 'border-[#00D4FF]/40 bg-white/[0.08] country-btn-glow' : ''"
       title="Filtrar por país"
     >

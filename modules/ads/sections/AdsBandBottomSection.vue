@@ -4,18 +4,19 @@ import AdCard from '../components/AdCard.vue'
 import AdEmptyCard from '../components/AdEmptyCard.vue'
 import AdCtaCard from '../components/AdCtaCard.vue'
 import { useAdsSlots } from '../composables/useAdsSlots'
+import { getAdSlotBasePrice } from '../const/slots'
 import { useAdsDirection } from '../composables/useAdsDirection'
 import { useAddAdModal } from '~/composables/useAddAdModal'
 import type { AdSlot } from '../types'
 
-const { openBuy, openAuctionList } = useAddAdModal()
-const { bottomSlots, freeSlotsCount, safeSlots } = useAdsSlots()
+const { openBuy, openCta } = useAddAdModal()
+const { freeSlotsCount, safeSlots } = useAdsSlots()
 const { getDirection } = useAdsDirection()
 
 const track = computed<AdSlot[]>(() => [
-  ...bottomSlots.value,
-  ...bottomSlots.value,
-  ...bottomSlots.value
+  ...safeSlots.value,
+  ...safeSlots.value,
+  ...safeSlots.value
 ])
 
 const sectionRef = ref<HTMLElement | null>(null)
@@ -32,6 +33,12 @@ let autoScrollReady = false
 const SPEED = 28
 const INITIAL_DELAY = 2500
 
+function getLoopWidth() {
+  const first = trackRef.value?.children[0] as HTMLElement | undefined
+  const next = trackRef.value?.children[safeSlots.value.length] as HTMLElement | undefined
+  return first && next ? next.offsetLeft - first.offsetLeft : 0
+}
+
 function wrap(pos: number, limit: number) {
   if (limit <= 0) return pos
   while (pos >= limit) pos -= limit
@@ -44,8 +51,8 @@ function tick(timestamp: number) {
   const dt = Math.min((timestamp - lastTime) / 1000, 0.1)
   lastTime = timestamp
 
-  if (autoScrollReady && !isHovered.value && !isUserScrolling && trackRef.value) {
-    const limit = trackRef.value.scrollWidth / 3
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && window.matchMedia('(max-width: 1279px)').matches && autoScrollReady && !isHovered.value && !isUserScrolling && trackRef.value) {
+    const limit = getLoopWidth()
     if (limit > 0) {
       position = wrap(position + autoDirection * SPEED * dt, limit)
       trackRef.value.style.transform = `translateX(${-position}px)`
@@ -58,8 +65,9 @@ function onWheel(e: WheelEvent) {
   e.preventDefault()
   autoScrollReady = true
   if (trackRef.value) {
-    const limit = trackRef.value.scrollWidth / 3
+    const limit = getLoopWidth()
     position = wrap(position + e.deltaX + e.deltaY * 0.3, limit)
+    trackRef.value.style.transform = `translateX(${-position}px)`
   }
   isUserScrolling = true
   clearTimeout(userScrollTimeout)
@@ -88,7 +96,7 @@ function onPointerMove(e: PointerEvent) {
 
   dragStartX = e.clientX
   if (trackRef.value) {
-    const limit = trackRef.value.scrollWidth / 3
+    const limit = getLoopWidth()
     position = wrap(position - dx, limit)
     trackRef.value.style.transform = `translateX(${-position}px)`
   }
@@ -111,8 +119,8 @@ function onClickCapture(e: MouseEvent) {
 function onEmptySlotClick(pos: number) {
   if (dragMoved) return
   const slotData = safeSlots.value.find(s => s.position === pos)
-  const price = slotData?.currentPrice ?? (pos === 1 ? 10 : 1)
-  openBuy(pos, price)
+  const price = slotData?.currentPrice ?? getAdSlotBasePrice(pos)
+  openBuy(pos, price, null, 'band_card')
 }
 
 let delayTimeout: ReturnType<typeof setTimeout>
@@ -151,7 +159,7 @@ onUnmounted(() => {
 <template>
   <section
     ref="sectionRef"
-    class="w-full overflow-hidden py-4 border-t border-white/10 bg-[#030305]/95 backdrop-blur-md fixed bottom-0 left-0 right-0 z-30 block md:hidden shadow-[0_-8px_30px_rgba(0,0,0,0.85)]"
+    class="ads-mobile-band w-full overflow-hidden pt-2 border-t border-white/10 bg-[#030305]/95 backdrop-blur-md fixed bottom-0 left-0 right-0 z-30 block xl:hidden shadow-[0_-8px_30px_rgba(0,0,0,0.85)]"
     @mouseenter="isHovered = true"
     @mouseleave="isHovered = false"
   >
@@ -162,11 +170,15 @@ onUnmounted(() => {
             v-if="!slot.isAvailable && slot.ad"
             v-bind="slot.ad"
             :position="slot.position"
+            :ad-id="slot.ad.id"
+            :slot-price="slot.nextPrice"
+            placement="band_bottom"
           />
           <AdEmptyCard
             v-else
             :position="slot.position"
             :price="slot.currentPrice"
+            placement="band_bottom"
             @click="onEmptySlotClick"
           />
         </template>
@@ -180,7 +192,8 @@ onUnmounted(() => {
         <AdCtaCard
           :free-slots="freeSlotsCount"
           :compact="true"
-          @click="openAuctionList"
+          placement="band_bottom"
+          @click="openCta()"
           class="pointer-events-auto cursor-pointer"
         />
       </div>
@@ -189,6 +202,31 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.ads-mobile-band { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+/* Pastillas compactas en móvil: una sola línea (logo + título + acción), borde fino, sin descripción. */
+.ads-track-mobile :deep(.ad-card),
+.ads-track-mobile :deep(.empty-ad-card) {
+  width: clamp(190px, 58vw, 250px);
+  max-width: none;
+  height: 44px;
+  padding: 0 0.625rem;
+  gap: 0.5rem;
+  border-width: 1px;
+  border-radius: 0.875rem;
+}
+.ads-track-mobile :deep(.ad-card__desc),
+.ads-track-mobile :deep(.empty-ad-card__sub) { display: none; }
+.ads-track-mobile :deep(.ad-card__logo),
+.ads-track-mobile :deep(.empty-ad-card__badge) {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+}
+.ads-track-mobile :deep(.ad-card p),
+.ads-track-mobile :deep(.empty-ad-card p) { font-size: 12px; line-height: 1.1; }
+.ads-track-mobile :deep(.empty-ad-card > div:last-child) { height: 1.75rem; padding: 0 0.625rem; font-size: 11px; }
+
 .ads-track-mobile {
   display: flex;
   gap: 0.5rem;

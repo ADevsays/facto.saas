@@ -9,8 +9,11 @@ const slug = computed(() => route.params.slug as string)
 const { t } = useLanguage({ es, en })
 const localePath = useLocalePath()
 
+const fromQuery = computed(() => typeof route.query.from === 'string' ? route.query.from : undefined)
+
 const asyncData = await useLazyFetch<any>(() => `/api/founder/${slug.value}`, {
-  key: () => `founder-profile-${slug.value}`,
+  key: () => `founder-profile-${slug.value}-${fromQuery.value || ''}`,
+  query: computed(() => fromQuery.value ? { from: fromQuery.value } : {}),
   server: true,
   getCachedData: (key, nuxtApp) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
   onResponseError: ({ response }) => {

@@ -1,3 +1,4 @@
+import { allowFakeProviderKeys } from '../utils/fake-provider-keys'
 import type { PaymentProviderService } from '~/modules/add-saas/types'
 import { monthlyAmount, providerFailure, toUnix } from './read-provider-utils'
 import { convertToUsd } from '~/server/utils/currency'
@@ -111,12 +112,12 @@ function mockHistory() {
 
 export const dodoService: PaymentProviderService = {
   async validate(key) {
-    if (key === 'dodo_test_facto') return { valid: true, mrr: 120, currency: 'USD' }
+    if (key === 'dodo_test_facto' && allowFakeProviderKeys()) return { valid: true, mrr: 120, currency: 'USD' }
     try {
       const result = await history(key)
       return { valid: true, mrr: result.mrrSnapshot ?? 0, currency: 'USD' }
     } catch (error) { return providerFailure(error) }
   },
   async getMrr(key) { return this.validate(key) },
-  async getHistory(key) { return key === 'dodo_test_facto' ? mockHistory() : history(key) },
+  async getHistory(key) { return key === 'dodo_test_facto' && allowFakeProviderKeys() ? mockHistory() : history(key) },
 }

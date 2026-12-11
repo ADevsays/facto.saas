@@ -1,12 +1,15 @@
 export default defineNuxtRouteMiddleware(async (to) => {
-  const isDashboard = to.path === '/dashboard' || to.path.startsWith('/dashboard/') || to.path === '/en/dashboard' || to.path.startsWith('/en/dashboard/')
+  // Comparación sin distinguir mayúsculas y sin prefijo de idioma (/en).
+  const lowerPath = to.path.toLowerCase()
+  const isEn = /^\/en(\/|$)/.test(lowerPath)
+  const pathWithoutLocale = isEn ? lowerPath.replace(/^\/en(?=\/|$)/, '') || '/' : lowerPath
+  const isDashboard = pathWithoutLocale === '/dashboard' || pathWithoutLocale.startsWith('/dashboard/')
   if (!isDashboard) return
 
   const { isAuthenticated, checkSession } = useFounderSession()
   await checkSession()
 
   if (!isAuthenticated.value) {
-    const isEn = to.path.startsWith('/en')
     const redirectPath = isEn ? '/en' : '/'
     return navigateTo({
       path: redirectPath,

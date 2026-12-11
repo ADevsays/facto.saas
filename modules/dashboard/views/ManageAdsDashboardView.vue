@@ -163,7 +163,7 @@ onMounted(async () => {
         />
 
         <!-- Main Content Area -->
-        <main class="flex-1 w-full max-w-5xl space-y-10">
+        <main class="flex-1 min-w-0 w-full max-w-5xl space-y-10">
           <!-- Top Title Row with Header Action Button -->
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="space-y-2">

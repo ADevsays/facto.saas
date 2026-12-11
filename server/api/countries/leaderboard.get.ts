@@ -38,17 +38,26 @@ export default defineEventHandler(async (event) => {
     'Vercel-CDN-Cache-Control': 's-maxage=300, stale-while-revalidate=900'
   })
 
-  const { data, error } = await supabase
-    .from('saas_entries')
-    .select('revenue, payment_providers ( slug ), countries!saas_countries (name, slug, flag, iso_code)')
-    .eq('status', 'published')
-    .not('is_incognito', 'is', true)
+  const PAGE_SIZE = 1000
+  const rows: any[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('saas_entries')
+      .select('id, revenue, payment_providers ( slug ), countries!saas_countries (name, slug, flag, iso_code)')
+      .eq('status', 'published')
+      .not('is_incognito', 'is', true)
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1)
 
-  if (error) throw createError({ statusCode: 500, message: error.message })
+    if (error) throw createError({ statusCode: 500, message: 'Leaderboard no disponible' })
+    const page = data ?? []
+    rows.push(...page)
+    if (page.length < PAGE_SIZE) break
+  }
 
   const countries = new Map<string, CountryLeaderboardItem>()
 
-  for (const row of data || []) {
+  for (const row of rows) {
     const country = (row.countries || [])[0]
     if (!country || country.slug === 'global') continue
     const providerRelation = row.payment_providers as { slug?: string } | { slug?: string }[] | null

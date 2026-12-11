@@ -88,6 +88,8 @@ function getWeekKey(d: Date): { key: string; label: string } {
   }
 }
 
+const MAX_TIMELINE_DAYS = 400
+
 export default defineEventHandler(async (event): Promise<StatsOverviewResponse> => {
   setResponseHeaders(event, {
     'Cache-Control': 'private, no-store, max-age=0',
@@ -115,10 +117,11 @@ export default defineEventHandler(async (event): Promise<StatsOverviewResponse> 
         saas_metrics_cache ( created_at, history_synced_at )
       `)
       .eq('status', 'published')
+      .order('id', { ascending: true })
       .range(from, from + PAGE_SIZE - 1)
 
     if (dbError) {
-      throw createError({ statusCode: 500, message: dbError.message })
+      throw createError({ statusCode: 500, message: 'Estadísticas no disponibles' })
     }
 
     if (!chunk || chunk.length === 0) break
@@ -188,7 +191,7 @@ export default defineEventHandler(async (event): Promise<StatsOverviewResponse> 
     }
     totalViews += item.views
 
-    if (item.provider) {
+    if (item.provider && !item.isIncognito) {
       const existing = providerMap.get(item.provider) || {
         slug: item.provider,
         revenue: 0,
@@ -200,8 +203,9 @@ export default defineEventHandler(async (event): Promise<StatsOverviewResponse> 
       providerMap.set(item.provider, existing)
     }
 
+    // Las agregaciones por categoría, país y proveedor excluyen incógnito (spec: el total sí lo incluye).
     // Category aggregation
-    if (item.category) {
+    if (item.category && !item.isIncognito) {
       const catSlug = item.category.slug
       const existing = categoryMap.get(catSlug) || {
         name: item.category.name,
@@ -217,7 +221,7 @@ export default defineEventHandler(async (event): Promise<StatsOverviewResponse> 
     }
 
     // Country aggregation
-    if (item.country && item.country.slug !== 'global') {
+    if (item.country && item.country.slug !== 'global' && !item.isIncognito) {
       const cSlug = item.country.slug
       const existing = countryMap.get(cSlug) || {
         name: item.country.name,
@@ -253,11 +257,12 @@ export default defineEventHandler(async (event): Promise<StatsOverviewResponse> 
   // Fetch recorded daily views
   const dailyViewsMap = await getDailyViewsMap()
 
-  // Build a continuous daily timeline
+  // Build a continuous daily timeline (máximo 400 días atrás; lo anterior se suma como base acumulada)
   const now = new Date()
   const todayStr = formatDate(now, timeZone)
   const earliestDate = rows.length > 0 ? new Date(rows[0].date) : new Date(now.getTime() - 30 * 86400000)
-  const startDate = new Date(Math.min(earliestDate.getTime(), now.getTime() - 14 * 86400000))
+  const windowStartMs = now.getTime() - MAX_TIMELINE_DAYS * 86400000
+  const startDate = new Date(Math.max(Math.min(earliestDate.getTime(), now.getTime() - 14 * 86400000), windowStartMs))
   startDate.setHours(0, 0, 0, 0)
 
   const allDates: string[] = []
@@ -267,9 +272,22 @@ export default defineEventHandler(async (event): Promise<StatsOverviewResponse> 
     dateCursor.setDate(dateCursor.getDate() + 1)
   }
 
+  // Acumulados previos a la ventana: se mantienen para que los totales acumulados no bajen
+  const firstWindowDay = allDates[0] ?? todayStr
+  let baseStartups = 0
+  let baseMrr = 0
+  let baseRevenue = 0
+  for (const [key, entry] of dailyAdditionsMap.entries()) {
+    if (key < firstWindowDay) {
+      baseStartups += entry.startups
+      baseMrr += entry.mrr
+      baseRevenue += entry.revenue
+    }
+  }
+
   // Pre-calculate cumulative startups by date to establish historical traffic weight
   const startupsCumulativeByDate = new Map<string, number>()
-  let runningStartups = 0
+  let runningStartups = baseStartups
   for (const d of allDates) {
     const data = dailyAdditionsMap.get(d)
     runningStartups += data?.startups || 0
@@ -311,9 +329,9 @@ export default defineEventHandler(async (event): Promise<StatsOverviewResponse> 
   }
 
   const daily: StatDayPoint[] = []
-  let cumulativeStartups = 0
-  let cumulativeMrr = 0
-  let cumulativeRevenue = 0
+  let cumulativeStartups = baseStartups
+  let cumulativeMrr = baseMrr
+  let cumulativeRevenue = baseRevenue
   let cumulativeViews = 0
 
   for (const dayStr of allDates) {

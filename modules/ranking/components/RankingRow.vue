@@ -33,7 +33,7 @@ const localePath = useLocalePath()
     class="ranking-row grid grid-cols-[1.2rem_1fr_1fr_80px] sm:grid-cols-[2rem_1fr_1fr_100px] items-center py-[18px] px-3 sm:px-5 border-b border-white/5 last:border-0 transition-all duration-300 group gap-2 sm:gap-3 cursor-pointer [overflow-anchor:none]"
     :style="{ '--glow': rowColor }"
   >
-    <span class="text-xs font-mono text-neutral-600 text-center">{{ position }}</span>
+    <span class="text-xs font-mono text-neutral-400 text-center">{{ position }}</span>
 
     <div class="flex items-center gap-2.5 min-w-0">
       <SaasLogo
@@ -48,20 +48,21 @@ const localePath = useLocalePath()
         <p class="text-sm text-white font-sans truncate">
           {{ item.name ?? '—' }}
         </p>
-        <p class="text-[10px] text-neutral-600 font-sans font-extralight tracking-[0.06em] truncate">{{ item.category }}</p>
+        <p class="text-[10px] text-neutral-400 font-sans font-extralight tracking-[0.06em] truncate">{{ item.category }}</p>
       </div>
     </div>
 
     <!-- Founder -->
     <div class="flex items-center gap-2.5 min-w-0">
       <template v-if="!item.founderName">
-        <div class="w-[80px] flex items-center justify-center shrink-0">
+        <div class="w-full flex items-center justify-start gap-2 shrink-0">
           <IncognitoIcon class="w-5 h-5 text-neutral-600" />
         </div>
       </template>
       <template v-else>
-        <div class="w-[80px] hidden md:flex items-center justify-center shrink-0">
-          <span class="text-xs text-neutral-500 font-sans font-extralight truncate text-center w-full">
+        <div class="w-full flex items-center justify-start gap-1.5 sm:gap-2 min-w-0">
+          <img v-if="item.founderAvatarUrl" :src="item.founderAvatarUrl" :alt="`${item.founderName} profile photo`" class="w-5 h-5 sm:w-7 sm:h-7 rounded-full object-cover shrink-0" loading="lazy" />
+          <span class="text-[11px] sm:text-xs text-neutral-300 font-sans font-extralight truncate">
             {{ item.founderName }}
           </span>
         </div>
@@ -70,11 +71,11 @@ const localePath = useLocalePath()
 
     <!-- REVENUE -->
     <div
-      class="text-sm font-mono tabular-nums text-right flex items-center justify-end w-full"
-      :class="item.revenue !== null && item.revenue !== undefined ? 'text-[#00D4FF]' : 'text-neutral-600'"
+      class="text-sm font-mono font-bold tabular-nums text-right flex items-center justify-end w-full"
+      :class="item.revenue !== null && item.revenue !== undefined ? 'text-[#00D4FF]' : 'text-neutral-400'"
     >
       <template v-if="item.revenue !== null && item.revenue !== undefined">{{ item.revenue }}</template>
-      <IncognitoIcon v-else class="w-4 h-4" />
+      <IncognitoIcon v-else class="w-4 h-4 text-neutral-400" />
     </div>
   </NuxtLink>
 </template>

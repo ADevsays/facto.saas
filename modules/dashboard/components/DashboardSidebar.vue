@@ -38,7 +38,7 @@ async function handleLogout() {
 <template>
   <div>
     <!-- Desktop Sidebar (md >= 800px) -->
-    <aside class="w-56 shrink-0 hidden md:flex flex-col justify-between font-sans text-sm self-stretch">
+    <aside class="w-52 2xl:w-56 shrink-0 hidden md:flex flex-col justify-between font-sans text-sm self-stretch">
       <div class="space-y-8">
         <nav class="space-y-2">
           <!-- Option: Edit SaaS -->

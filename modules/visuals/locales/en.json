@@ -53,6 +53,7 @@
     "mrr": "MRR",
     "arr_est": "ARR (Est.)"
   },
+  "provider_stats_link": "Statistics",
   "best_section": {
     "title": "Top startups",
     "view_all": "View all"
@@ -112,7 +113,9 @@
       "tech_stack_title": "Tech Stack",
       "acquisition_title": "Acquisition Channels",
       "facto_message_title": "Message for the Facto Community",
-      "faq_title": "Frequently Asked Questions"
+      "faq_title": "Frequently Asked Questions",
+      "faq_show_more": "Show more questions",
+      "faq_show_less": "Show fewer questions"
     },
     "metrics": {
       "mrr_label": "MRR",
@@ -204,7 +207,9 @@
     },
     "verification": {
       "verified_with": "Verified with {provider} API Key. Last updated: {date}",
-      "key_outdated": "Stripe API Key outdated. Data may contain inaccuracies"
+      "key_outdated": "API key outdated. Data may contain inaccuracies",
+      "key_rejected": "{provider} rejected the API key",
+      "key_rejected_desc": "Check that the key is valid and can access subscription data."
     },
     "overlay": {
       "unverified_mrr": "Unverified MRR",

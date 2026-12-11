@@ -1,13 +1,11 @@
 import { NotifierOrchestrator } from '../../services/notifier.orchestrator'
 import { NOTIFIER_CONFIG } from '../../../const/config'
 
-export default defineEventHandler(async (event) => {
-  const adminKey = getHeader(event, 'x-admin-key') || getQuery(event).secret
-  const expectedSecret = process.env.ADMIN_SECRET_KEY
+import { assertSecret, requireMethod } from '~/server/utils/secretGuard'
 
-  if (expectedSecret && adminKey !== expectedSecret) {
-    throw createError({ statusCode: 401, message: 'Unauthorized: Invalid admin key' })
-  }
+export default defineEventHandler(async (event) => {
+  requireMethod(event, ['GET'])
+  assertSecret(event, process.env.ADMIN_SECRET_KEY, { headerNames: ['authorization', 'x-admin-key'] })
 
   const orchestrator = new NotifierOrchestrator()
   const todayStr = new Date().toISOString().substring(0, 10)
@@ -49,10 +47,8 @@ export default defineEventHandler(async (event) => {
         }))
       }
     }
-  } catch (err: any) {
-    throw createError({
-      statusCode: 500,
-      message: err.message || 'Error fetching notifier status'
-    })
+  } catch (err) {
+    console.error('[notifier/status] error:', (err as Error)?.message)
+    throw createError({ statusCode: 500, statusMessage: 'Error consultando el estado del notifier' })
   }
 })

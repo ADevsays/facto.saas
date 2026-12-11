@@ -51,7 +51,7 @@ useAppSeo({
       </header>
 
       <!-- Full Top 100 Ranking Table -->
-      <RankingView :limit="100" :show-view-all="false" :hide-title="true" />
+      <RankingView :limit="200" :show-view-all="false" :hide-title="true" />
     </div>
   </main>
 </template>

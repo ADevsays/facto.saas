@@ -3,6 +3,15 @@ import type { SaasSubmission, SaasPublicProfile } from '~/modules/add-saas/types
 import { getProvider } from './provider.factory'
 import { slugify } from '~/utils/slugify'
 import { fetchWebsiteMetaDescription } from '../utils/scraper'
+import { verifyMpVerifiedMrr } from '../utils/mp-mrr-token'
+
+// Slugs que chocan con rutas de la app: se les añade un sufijo.
+const RESERVED_STARTUP_SLUGS = new Set(['admin', 'api', 'hunt', 'stats', 'dashboard', 'ranking', 'saas', 'herramientas', 'founder', 'feedback', 'info', 'metodologia', 'privacidad', 'terminos'])
+
+export function toStartupSlug(name: string): string {
+  const base = slugify(name)
+  return RESERVED_STARTUP_SLUGS.has(base) ? `${base}-app` : base
+}
 
 export interface ProviderData {
   providerId: string | null
@@ -11,6 +20,23 @@ export interface ProviderData {
   currency: string
   hasProvider: boolean
   clearProvider: boolean
+}
+
+/** Marca el token de MRR verificado como usado (bucket de un solo uso, ventana = vida del token). */
+async function consumeMpTokenOnce(token: string): Promise<boolean> {
+  const signature = token.split(':')[2] || ''
+  if (!signature) return false
+  const { data, error } = await supabase.rpc('consume_hunt_rate_limit', {
+    p_bucket_key: `mp_mrr:${signature}`,
+    p_action: 'mp_mrr_once',
+    p_limit: 1,
+    p_window_seconds: 15 * 60
+  })
+  if (error) {
+    console.error('[Publish] MP token single-use check unavailable:', error.message)
+    return false
+  }
+  return data === true
 }
 
 export async function processProviderInfo(body: SaasSubmission, event: any): Promise<ProviderData> {
@@ -35,11 +61,15 @@ export async function processProviderInfo(body: SaasSubmission, event: any): Pro
   let valid = false
   try {
     if (body.providerSlug === 'mercadopago' && body.providerKey === 'MERCADO_PAGO_OAUTH_TOKEN') {
-      const cookieMrr = getCookie(event, 'mp_verified_mrr')
-      const parsedMrr = cookieMrr ? Number(cookieMrr) : Number.NaN
-      if (Number.isFinite(parsedMrr) && parsedMrr >= 0) {
-        mrr = parsedMrr
+      // Solo se acepta el MRR firmado por el callback OAuth. Se consume al usarlo.
+      // Además de la firma HMAC y la caducidad de 10 min, el token es de un solo uso en el servidor:
+      // una conexión OAuth verifica una sola startup aunque alguien copie la cookie y la reenvíe.
+      const mpCookie = getCookie(event, 'mp_verified_mrr')
+      const verifiedMrr = verifyMpVerifiedMrr(mpCookie)
+      if (verifiedMrr !== null && await consumeMpTokenOnce(mpCookie!)) {
+        mrr = verifiedMrr
         valid = true
+        deleteCookie(event, 'mp_verified_mrr', { path: '/' })
       }
     } else {
       const service = getProvider(body.providerSlug!)
@@ -75,11 +105,11 @@ export async function upsertSaasEntry(
   body: SaasSubmission, 
   websiteUrl: string | null,
   pData: ProviderData, 
-  matchedCategories: { id: number, name: string, slug: string }[],
+  matchedCategories: { id: string, name: string, slug: string }[],
   matchedCountry: { id: number, name: string, slug: string, flag: string } | null
 ): Promise<SaasPublicProfile & { status: string, created: boolean, duplicate: boolean }> {
   const isIncognito = !!body.isIncognito
-  const slugVal = isIncognito ? null : slugify(body.name.trim())
+  const slugVal = isIncognito ? null : toStartupSlug(body.name.trim())
   
   const getMappedValue = <T>(val: T | undefined | null) => (isIncognito ? null : (val ?? null))
   
@@ -90,7 +120,7 @@ export async function upsertSaasEntry(
     startupType = await fetchWebsiteMetaDescription(websiteUrl)
   }
 
-  const payload = {
+  const payload: Record<string, any> = {
     name: getMappedValue(body.name.trim()),
     slug: slugVal,
     logo_url: logoUrl,
@@ -106,6 +136,23 @@ export async function upsertSaasEntry(
     ...(!pData.clearProvider && pData.providerId && { provider_id: pData.providerId }),
     ...(!pData.clearProvider && pData.providerKeyEncrypted && { provider_key_encrypted: pData.providerKeyEncrypted })
   }
+
+  // An edit must never overwrite stored data with a value the request did not
+  // send. Absent fields (undefined) are left out of the payload so the existing
+  // column is preserved; an explicit null still clears the field on purpose.
+  if (body.id && !isIncognito) {
+    const omittedFields: Array<[string, unknown]> = [
+      ['logo_url', body.logoUrl],
+      ['website_url', body.websiteUrl],
+      ['founder_name', body.founderName],
+      ['founder_email', body.founderEmail],
+      ['startup_type', body.startupType],
+    ]
+    for (const [column, value] of omittedFields) {
+      if (value === undefined) delete payload[column]
+    }
+  }
+  if (body.id && body.isIncognito === undefined) delete payload.is_incognito
 
   let entryId = body.id
   let existingEntry: any = null
@@ -126,13 +173,13 @@ export async function upsertSaasEntry(
       if (bySlug) existingEntry = bySlug
     }
 
-    // 2. Check by website_url if not found by slug
+    // 2. Check by the canonical URL if not found by slug. Do not interpolate
+    // user input into PostgREST's filter grammar.
     if (!existingEntry && websiteUrl) {
-      const normalizedUrl = websiteUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')
       const { data: byUrl } = await supabase
         .from('saas_entries')
         .select('*')
-        .or(`website_url.ilike.%${normalizedUrl}%,website_url.eq.${websiteUrl}`)
+        .eq('website_url', websiteUrl)
         .order('published_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -152,9 +199,6 @@ export async function upsertSaasEntry(
       if (byEmailName) existingEntry = byEmailName
     }
 
-    if (existingEntry) {
-      entryId = existingEntry.id
-    }
   }
 
   // A registration request is public. When it resolves to an existing row but
@@ -176,56 +220,49 @@ export async function upsertSaasEntry(
     status = 'published'
   }
 
+  // Never drop an existing provider connection because a re-verification failed
+  // (invalid key or a transient provider error): keep it and report the failure.
+  if (pData.clearProvider && existingEntry && body.id) {
+    throw createError({ statusCode: 422, message: 'No fue posible verificar la clave del proveedor. Se conservó la conexión actual.' })
+  }
+
   if (isDuplicateRegistration) {
-    entry = existingEntry
-    status = existingEntry.status
+    throw createError({ statusCode: 409, message: 'A startup with these details already exists. Sign in with the founder email to manage it.' })
   } else if (entryId && existingEntry) {
     const shouldSetPublishedAt = status === 'published' && existingEntry.status !== 'published'
     
-    const res = await supabase.from('saas_entries').update({
-      ...payload,
-      status,
-      ...(shouldSetPublishedAt ? { published_at: new Date().toISOString() } : {})
-    }).eq('id', entryId).select().single()
+    const res = await supabase.rpc('save_saas_entry_with_relations', {
+      p_entry_id: entryId,
+      p_payload: {
+        ...payload,
+        status,
+        ...(shouldSetPublishedAt ? { published_at: new Date().toISOString() } : {})
+      },
+      p_category_ids: matchedCategories.map(category => category.id),
+      p_country_id: matchedCountry?.id || null
+    }).single()
     entry = res.data
     error = res.error
-    
-    if (entry && !error) {
-      await supabase.from('saas_categories').delete().eq('saas_id', entry.id)
-      await supabase.from('saas_countries').delete().eq('saas_id', entry.id)
-    }
   } else {
-    // If inserting a new entry, verify slug uniqueness
-    let finalSlug = slugVal
-    if (!isIncognito && finalSlug) {
-      const { data: slugCheck } = await supabase.from('saas_entries').select('id').eq('slug', finalSlug).maybeSingle()
-      if (slugCheck) {
-        finalSlug = `${finalSlug}-${Date.now().toString(36).slice(-4)}`
-        payload.slug = finalSlug
-      }
-    }
-
-    const res = await supabase.from('saas_entries').insert({
+    const res = await supabase.rpc('save_saas_entry_with_relations', {
+      p_entry_id: null,
+      p_payload: {
       ...payload,
       status,
       views: 0,
       ...(status === 'published' ? { published_at: new Date().toISOString() } : {})
-    }).select().single()
+      },
+      p_category_ids: matchedCategories.map(category => category.id),
+      p_country_id: matchedCountry?.id || null
+    }).single()
     entry = res.data
     error = res.error
   }
 
-  if (error || !entry) throw createError({ statusCode: 500, message: error?.message || 'Failed to save entry' })
-
-  if (!isDuplicateRegistration) {
-    await supabase.from('saas_categories').insert(
-      matchedCategories.map(cat => ({ saas_id: entry.id, category_id: cat.id }))
-    )
-
-    if (matchedCountry) {
-      await supabase.from('saas_countries').insert({ saas_id: entry.id, country_id: matchedCountry.id })
-    }
+  if (error?.code === '23505') {
+    throw createError({ statusCode: 409, message: 'A startup with these details already exists. Sign in with the founder email to manage it.' })
   }
+  if (error || !entry) throw createError({ statusCode: 500, message: error?.message || 'Failed to save entry' })
 
   const { data: finalEntry } = await supabase
     .from('saas_entries')

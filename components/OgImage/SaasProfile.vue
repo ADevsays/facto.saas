@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { formatOgCount } from '~/utils/ogNumbers'
+import { safePublicHttpsUrl } from '~/utils/safeUrl'
 
 const props = defineProps<{
   name?: string
@@ -13,18 +15,13 @@ const props = defineProps<{
 
 const formattedRevenue = computed(() => {
   if (props.revenue) return props.revenue
-  if (props.mrr !== null && props.mrr !== undefined && !isNaN(Number(props.mrr))) {
+  if (props.mrr !== null && props.mrr !== undefined && Number.isFinite(Number(props.mrr))) {
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(props.mrr))
   }
   return '$0'
 })
 
-const formattedViews = computed(() => {
-  if (props.views !== null && props.views !== undefined && props.views !== '') {
-    return Number(props.views).toLocaleString()
-  }
-  return '0'
-})
+const formattedViews = computed(() => formatOgCount(props.views))
 
 const gemColor = computed(() => {
   const map: Record<string, string> = {
@@ -72,7 +69,7 @@ const gemColor = computed(() => {
       <!-- Startup Logo -->
       <div class="w-24 h-24 rounded-3xl overflow-hidden border border-white/15 bg-[#131316] flex items-center justify-center mb-4 relative">
         <span class="text-4xl text-white font-bold" style="display: block; width: 96px; height: 96px; line-height: 96px; text-align: center;">{{ name ? name.trim().charAt(0).toUpperCase() || 'S' : 'S' }}</span>
-        <img v-if="logoUrl" :src="logoUrl" width="96" height="96" class="absolute top-0 left-0 w-24 h-24 object-cover" />
+        <img v-if="safePublicHttpsUrl(logoUrl)" :src="safePublicHttpsUrl(logoUrl) ?? ''" width="96" height="96" class="absolute top-0 left-0 w-24 h-24 object-cover" />
       </div>
 
       <!-- Title -->

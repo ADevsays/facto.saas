@@ -13,7 +13,7 @@ function validateAndNormalizeCheckout(input: ValidateCheckoutInput) {
     throw new Error('El puesto (slot) es obligatorio.')
   }
 
-  const slot = Math.max(1, Math.min(20, Math.floor(input.slot)))
+  const slot = Math.max(1, Math.min(10, Math.floor(input.slot)))
 
   if (input.price !== undefined && input.price !== null) {
     const requestedPrice = Number(input.price)
@@ -35,12 +35,12 @@ function validateAndNormalizeCheckout(input: ValidateCheckoutInput) {
 }
 
 describe('Ads Checkout Logic & Payload Validation', () => {
-  it('should clamp slot number to 1..20 range', () => {
+  it('should clamp slot number to 1..10 range', () => {
     const resLow = validateAndNormalizeCheckout({ slot: -5, minRequiredPrice: 1 })
     assert.strictEqual(resLow.slot, 1)
 
     const resHigh = validateAndNormalizeCheckout({ slot: 99, minRequiredPrice: 1 })
-    assert.strictEqual(resHigh.slot, 20)
+    assert.strictEqual(resHigh.slot, 10)
 
     const resValid = validateAndNormalizeCheckout({ slot: 7, minRequiredPrice: 1 })
     assert.strictEqual(resValid.slot, 7)

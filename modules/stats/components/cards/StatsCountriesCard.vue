@@ -12,7 +12,7 @@ defineProps<{
 </script>
 
 <template>
-  <div class="lg:col-span-3 p-6 sm:p-7 rounded-3xl border border-white/10 bg-surface-elevated hover:bg-surface-elevated-hover hover:border-white/20 transition-all duration-300 flex flex-col gap-4">
+  <div class="lg:col-span-3 min-w-0 p-6 sm:p-7 rounded-3xl border border-white/10 bg-surface-elevated hover:bg-surface-elevated-hover hover:border-white/20 transition-all duration-300 flex flex-col gap-4">
     <div class="flex items-center justify-between border-b border-white/5 pb-3">
       <div class="flex items-center gap-2">
         <svg class="w-3.5 h-3.5 text-neutral-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

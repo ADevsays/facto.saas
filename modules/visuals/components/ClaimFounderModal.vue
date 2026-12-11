@@ -4,6 +4,7 @@ import CountrySelect from '~/ui/components/CountrySelect.vue'
 import AddSaasProviderSelection from '~/modules/add-saas/components/AddSaasProviderSelection.vue'
 import AddSaasConnectionArea from '~/modules/add-saas/components/AddSaasConnectionArea.vue'
 import { useFounderSession } from '~/composables/useFounderSession'
+import OtpCodeInput from '~/ui/components/OtpCodeInput.vue'
 import { useMercadoPagoAuth } from '~/modules/add-saas/composables/useMercadoPagoAuth'
 
 import es from '../locales/es.json'
@@ -43,8 +44,8 @@ function showError(msg: string) {
   }, 4000)
 }
 
-const otpDigits = ref<string[]>(['', '', '', '', '', ''])
-const otpRefs = ref<HTMLInputElement[]>([])
+const otpCode = ref('')
+const otpInput = ref<InstanceType<typeof OtpCodeInput> | null>(null)
 const resendCountdown = ref(0)
 let resendTimer: ReturnType<typeof setInterval> | null = null
 const showLostAccessInfo = ref(false)
@@ -72,7 +73,6 @@ const maskedEmail = computed(() => {
   return `${visible}***@${domain}`
 })
 
-const otpCode = computed(() => otpDigits.value.join(''))
 
 function startResendCountdown() {
   resendCountdown.value = 60
@@ -108,15 +108,14 @@ function checkLocalVerification() {
     }
 
     try {
-      const stored = localStorage.getItem(`facto_founder_verified_${props.saasId}`)
+      // Solo se precarga el email; el paso de edición lo decide la sesión del servidor, no este estado local.
+      const stored = sessionStorage.getItem(`facto_founder_verified_${props.saasId}`)
       if (stored) {
         const data = JSON.parse(stored)
         if (data.email && data.expires > Date.now()) {
           email.value = data.email
-          step.value = 'edit'
         } else {
-          localStorage.removeItem(`facto_founder_verified_${props.saasId}`)
-          step.value = 'email'
+          sessionStorage.removeItem(`facto_founder_verified_${props.saasId}`)
         }
       }
     } catch (e) {}
@@ -135,7 +134,7 @@ async function sendOtp() {
     step.value = 'otp'
     startResendCountdown()
     await nextTick()
-    otpRefs.value[0]?.focus()
+    otpInput.value?.focus(0)
   } catch (e: any) {
     showError(e?.data?.message || t.value.profile.claim_modal.err_send)
   } finally {
@@ -153,40 +152,13 @@ async function resendOtp() {
       body: { email: email.value, saasId: props.saasId }
     })
     startResendCountdown()
-    otpDigits.value = ['', '', '', '', '', '']
+    otpCode.value = ''
     await nextTick()
-    otpRefs.value[0]?.focus()
+    otpInput.value?.focus(0)
   } catch (e: any) {
     showError(e?.data?.message || t.value.profile.claim_modal.err_resend)
   } finally {
     loading.value = false
-  }
-}
-
-function handleOtpInput(index: number, event: Event) {
-  const target = event.target as HTMLInputElement
-  const value = target.value.replace(/\D/g, '')
-  otpDigits.value[index] = value.slice(-1)
-
-  if (value && index < 5) {
-    otpRefs.value[index + 1]?.focus()
-  }
-}
-
-function handleOtpKeydown(index: number, event: KeyboardEvent) {
-  if (event.key === 'Backspace' && !otpDigits.value[index] && index > 0) {
-    otpRefs.value[index - 1]?.focus()
-  }
-}
-
-function handleOtpPaste(event: ClipboardEvent) {
-  const pasted = event.clipboardData?.getData('text')?.replace(/\D/g, '') || ''
-  if (pasted.length >= 6) {
-    event.preventDefault()
-    for (let i = 0; i < 6; i++) {
-      otpDigits.value[i] = pasted[i] || ''
-    }
-    otpRefs.value[5]?.focus()
   }
 }
 
@@ -202,7 +174,7 @@ async function verifyOtp() {
     
     // Guardar verificación por 1 día (24h)
     if (import.meta.client) {
-      localStorage.setItem(`facto_founder_verified_${props.saasId}`, JSON.stringify({
+      sessionStorage.setItem(`facto_founder_verified_${props.saasId}`, JSON.stringify({
         email: email.value,
         expires: Date.now() + 15 * 24 * 60 * 60 * 1000 // 15 días
       }))
@@ -222,10 +194,7 @@ async function verifyOtp() {
     else if (msg.includes('invalid')) showError(t.value.profile.claim_modal.err_invalid)
     else showError(msg || t.value.profile.claim_modal.err_wrong)
     
-    otpDigits.value = ['', '', '', '', '', '']
-    nextTick(() => {
-      otpRefs.value[0]?.focus()
-    })
+    otpInput.value?.clear()
   } finally {
     loading.value = false
   }
@@ -304,10 +273,10 @@ function handleEditStartup() {
   <Transition name="fade">
     <div
       v-show="showClaimModal"
-      class="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      class="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4"
       @click.self="emit('close')"
     >
-      <div class="relative w-full max-w-md bg-[#0c0c10] border border-white/10 rounded-2xl overflow-hidden shadow-[0_30px_100px_rgba(0,0,0,0.8)] pointer-events-auto">
+      <div class="relative w-full sm:max-w-md max-h-[92dvh] overflow-y-auto bg-[#0c0c10] border border-white/10 border-b-0 sm:border-b rounded-t-3xl sm:rounded-2xl shadow-[0_30px_100px_rgba(0,0,0,0.8)] pointer-events-auto">
         <button
           v-if="step === 'otp'"
           class="absolute top-4 left-4 z-10 text-neutral-500 hover:text-white transition-colors"
@@ -327,7 +296,7 @@ function handleEditStartup() {
           </svg>
         </button>
 
-        <div class="px-8 pt-8 pb-6">
+        <div class="px-5 sm:px-8 pt-8 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6">
           <!-- Step 1: Email -->
           <div v-if="step === 'email'">
             <h2 class="text-2xl font-serif text-white font-semibold mb-1">
@@ -346,7 +315,7 @@ function handleEditStartup() {
                 v-model="email"
                 type="email"
                 :placeholder="t.profile.claim_modal.email_placeholder"
-                class="w-full bg-white/[0.07] border border-white/20 rounded-xl px-4 py-4 text-white text-sm font-sans font-light placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF]/70 focus:bg-white/[0.1] transition-all duration-300"
+                class="w-full bg-white/[0.07] border border-white/20 rounded-xl px-4 py-4 text-white text-base sm:text-sm font-sans font-light placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF]/70 focus:bg-white/[0.1] transition-all duration-300"
                 @input="error = ''"
                 @keydown.enter="sendOtp"
               />
@@ -371,19 +340,8 @@ function handleEditStartup() {
             <h2 class="text-2xl font-serif text-white font-semibold mb-1">{{ t.profile.claim_modal.enter_code }}</h2>
             <p class="text-sm font-sans font-light text-neutral-400 mb-6">{{ t.profile.claim_modal.code_sent }}</p>
 
-            <div class="relative flex justify-center gap-2.5 mb-6" @paste="handleOtpPaste">
-              <input
-                v-for="(_, i) in 6"
-                :key="i"
-                :ref="(el) => { if (el) otpRefs[i] = el as HTMLInputElement }"
-                :value="otpDigits[i]"
-                type="text"
-                inputmode="numeric"
-                maxlength="1"
-                class="w-12 h-14 text-center text-xl font-bold bg-white/[0.07] border border-white/20 rounded-xl text-white focus:outline-none focus:border-[#00D4FF]/70 focus:bg-white/[0.1] transition-all duration-300"
-                @input="handleOtpInput(i, $event)"
-                @keydown="handleOtpKeydown(i, $event)"
-              />
+            <div class="relative mb-6">
+              <OtpCodeInput ref="otpInput" v-model="otpCode" :disabled="loading" @complete="verifyOtp" />
               <p class="absolute -bottom-5 left-1/2 -translate-x-1/2 w-full text-center text-[11px] text-[#00D4FF] font-sans font-light transition-opacity duration-300 pointer-events-none" :class="error ? 'opacity-100' : 'opacity-0'">
                 {{ error }}
               </p>
@@ -444,7 +402,7 @@ function handleEditStartup() {
                     v-model="founderName"
                     type="text"
                     :placeholder="t.profile.claim_modal.name_placeholder"
-                    class="w-full bg-white/[0.07] border border-white/20 rounded-xl px-4 py-4 text-white text-sm font-sans font-light placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF]/70 focus:bg-white/[0.1] transition-all duration-300"
+                    class="w-full bg-white/[0.07] border border-white/20 rounded-xl px-4 py-4 text-white text-base sm:text-sm font-sans font-light placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF]/70 focus:bg-white/[0.1] transition-all duration-300"
                   />
                 </div>
 
@@ -460,7 +418,7 @@ function handleEditStartup() {
                   v-model="twitterUrl"
                   type="url"
                   :placeholder="t.profile.claim_modal.twitter_placeholder"
-                  class="w-full bg-white/[0.07] border border-white/20 rounded-xl px-4 py-4 text-white text-sm font-sans font-light placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF]/70 focus:bg-white/[0.1] transition-all duration-300"
+                  class="w-full bg-white/[0.07] border border-white/20 rounded-xl px-4 py-4 text-white text-base sm:text-sm font-sans font-light placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF]/70 focus:bg-white/[0.1] transition-all duration-300"
                 />
               </div>
 
@@ -470,7 +428,7 @@ function handleEditStartup() {
                   v-model="instagramUrl"
                   type="url"
                   :placeholder="t.profile.claim_modal.instagram_placeholder"
-                  class="w-full bg-white/[0.07] border border-white/20 rounded-xl px-4 py-4 text-white text-sm font-sans font-light placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF]/70 focus:bg-white/[0.1] transition-all duration-300"
+                  class="w-full bg-white/[0.07] border border-white/20 rounded-xl px-4 py-4 text-white text-base sm:text-sm font-sans font-light placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF]/70 focus:bg-white/[0.1] transition-all duration-300"
                 />
               </div>
 
@@ -480,7 +438,7 @@ function handleEditStartup() {
                   v-model="linkedinUrl"
                   type="url"
                   :placeholder="t.profile.claim_modal.linkedin_placeholder"
-                  class="w-full bg-white/[0.07] border border-white/20 rounded-xl px-4 py-4 text-white text-sm font-sans font-light placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF]/70 focus:bg-white/[0.1] transition-all duration-300"
+                  class="w-full bg-white/[0.07] border border-white/20 rounded-xl px-4 py-4 text-white text-base sm:text-sm font-sans font-light placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF]/70 focus:bg-white/[0.1] transition-all duration-300"
                 />
                 <p class="absolute -bottom-5 left-1/2 -translate-x-1/2 w-full text-center text-[11px] text-[#00D4FF] font-sans font-light transition-opacity duration-300 pointer-events-none" :class="error ? 'opacity-100' : 'opacity-0'">
                   {{ error }}

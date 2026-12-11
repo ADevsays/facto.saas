@@ -3,8 +3,9 @@
     "title": "Ranking",
     "col_startup": "Startup",
     "col_founder": "Founder",
-    "col_revenue": "REVENUE",
-    "no_results": "No results found"
+    "col_revenue": "REVENUE (USD)",
+    "no_results": "No results found",
+    "retry": "Retry"
   },
   "row": {
     "incognito": "— Anonymous —"
@@ -13,7 +14,7 @@
     "breadcrumb": "Ranking",
     "title_start": "Global Ranking of",
     "title_highlight": "SaaS Startups",
-    "description": "Explore the Top 100 startups and SaaS products ranked by verified Monthly Recurring Revenue (MRR) and real revenue.",
+    "description": "Explore the Top 200 startups and SaaS products ranked by verified Monthly Recurring Revenue (MRR) and real revenue.",
     "seo_title": "Global SaaS Startups Ranking by MRR | Facto",
     "seo_description": "Discover the most successful SaaS startups in Ibero-America and worldwide. Real revenue metrics, verified MRR, and founders."
   }

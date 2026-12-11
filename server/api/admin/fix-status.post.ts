@@ -1,10 +1,9 @@
 import { supabase } from '~/server/lib/supabase'
+import { assertSecret, requireMethod } from '~/server/utils/secretGuard'
 
 export default defineEventHandler(async (event) => {
-  const adminKey = getHeader(event, 'x-admin-key')
-  if (adminKey !== process.env.ADMIN_KEY) {
-    throw createError({ statusCode: 401, message: 'Unauthorized' })
-  }
+  requireMethod(event, ['POST'])
+  assertSecret(event, process.env.ADMIN_SECRET_KEY, { headerNames: ['x-admin-key', 'authorization'] })
 
   const { data: pending } = await supabase
     .from('saas_entries')

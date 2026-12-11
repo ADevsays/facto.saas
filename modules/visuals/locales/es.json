@@ -53,6 +53,7 @@
     "mrr": "MRR",
     "arr_est": "ARR (Est.)"
   },
+  "provider_stats_link": "Estadísticas",
   "best_section": {
     "title": "Mejores startups",
     "view_all": "Ver todos"
@@ -112,7 +113,9 @@
       "tech_stack_title": "Stack Tecnológico",
       "acquisition_title": "Canales de Adquisición",
       "facto_message_title": "Mensaje para la Comunidad Facto",
-      "faq_title": "Preguntas Frecuentes"
+      "faq_title": "Preguntas Frecuentes",
+      "faq_show_more": "Ver más preguntas",
+      "faq_show_less": "Ver menos preguntas"
     },
     "metrics": {
       "mrr_label": "MRR",
@@ -204,7 +207,9 @@
     },
     "verification": {
       "verified_with": "Verificado con {provider} API Key. Última actualización: {date}",
-      "key_outdated": "API Key de Stripe desactualizada. Los datos pueden tener fallos"
+      "key_outdated": "API Key desactualizada. Los datos pueden tener fallos",
+      "key_rejected": "{provider} rechazó la API Key",
+      "key_rejected_desc": "Revisa que la clave sea válida y tenga acceso a los datos de suscripciones."
     },
     "overlay": {
       "unverified_mrr": "MRR no verificado",

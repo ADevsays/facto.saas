@@ -167,7 +167,7 @@ onUnmounted(() => {
           @keydown.enter="onEnter"
           type="text"
           :placeholder="t.input.placeholder"
-          class="w-full bg-white/10 border border-white/20 rounded-xl pl-10 pr-5 py-3.5 text-white text-sm font-sans tracking-wide placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF] focus:bg-white/15 focus:ring-4 focus:ring-[#00D4FF]/10 transition-all duration-300 shadow-sm"
+          class="w-full bg-surface-home-card border border-white/20 rounded-xl pl-10 pr-5 py-3.5 text-white text-sm font-sans tracking-wide placeholder:text-neutral-500 focus:outline-none focus:border-[#00D4FF] focus:bg-white/15 focus:ring-4 focus:ring-[#00D4FF]/10 transition-all duration-300 shadow-sm"
         />
 
         <!-- Autocomplete Dropdown -->
@@ -181,7 +181,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Add MRR Button -->
-      <button @click="openAddModal" class="add-btn group flex items-center justify-center gap-2 bg-white text-black font-bold uppercase tracking-widest text-xs rounded-xl px-5 py-3.5 transition-all duration-700 hover:scale-[1.03] w-full sm:w-auto shrink-0">
+      <button @click="openAddModal" class="add-btn group flex items-center justify-center gap-2 bg-white text-black font-bold uppercase tracking-widest text-[11px] rounded-xl px-5 py-3.5 transition-all duration-700 hover:scale-[1.03] w-full sm:w-auto shrink-0">
         <svg
           width="12" height="12" viewBox="0 0 12 12"
           class="transition-transform duration-500 group-hover:rotate-90"

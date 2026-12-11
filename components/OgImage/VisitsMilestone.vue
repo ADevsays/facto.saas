@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { formatOgCount, normalizeOgCount } from '~/utils/ogNumbers'
+import { safePublicHttpsUrl } from '~/utils/safeUrl'
 
 const props = defineProps<{
   name?: string
@@ -12,12 +14,11 @@ const props = defineProps<{
 }>()
 
 const cleanMilestone = computed(() => {
-  return props.milestone ? String(props.milestone) : '100'
+  return normalizeOgCount(props.milestone) || 100
 })
 
 const formattedMilestoneText = computed(() => {
-  const v = Number(cleanMilestone.value)
-  return v.toLocaleString('es-ES')
+  return formatOgCount(cleanMilestone.value, 'es-ES')
 })
 
 function parseRevenueAmount(val: string | number | undefined | null): number {
@@ -82,7 +83,7 @@ const fallbackInitial = computed(() => {
             <div style="position: absolute; top: 18px; left: 0; width: 88px; height: 52px; display: flex; align-items: center; justify-content: center;">
               <span class="font-black text-[#00D4FF]" style="font-size: 42px; line-height: 42px;">{{ fallbackInitial }}</span>
             </div>
-            <img v-if="logoUrl" :src="logoUrl" width="88" height="88" class="absolute top-0 left-0 w-[88px] h-[88px] object-cover object-center" />
+            <img v-if="safePublicHttpsUrl(logoUrl)" :src="safePublicHttpsUrl(logoUrl) ?? ''" width="88" height="88" class="absolute top-0 left-0 w-[88px] h-[88px] object-cover object-center" />
           </div>
 
           <h2 class="w-[520px] text-white font-extrabold text-[50px] tracking-tight leading-none">
@@ -99,8 +100,8 @@ const fallbackInitial = computed(() => {
       <!-- Right Column: Massive Badge -->
       <div class="w-[360px] flex-shrink-0 flex items-center justify-center">
         <img
-          v-if="props.badgeUrl"
-          :src="props.badgeUrl"
+          v-if="safePublicHttpsUrl(props.badgeUrl)"
+          :src="safePublicHttpsUrl(props.badgeUrl) ?? ''"
           width="360"
           height="332"
           class="w-[360px] h-[332px] object-contain"

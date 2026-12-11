@@ -1,6 +1,7 @@
 import { supabase } from '~/server/lib/supabase'
 import type { CountryStartupItem, CountryStartupPage, SaasListItem, ListQueryParams, SortOption } from '~/modules/ranking/types'
 import { getPublicLogoUrl } from '~/server/utils/public-logo'
+import { sanitizeSearchTerm } from '~/modules/ranking/utils/search-term'
 
 const SORT_COLUMN: Record<SortOption, string> = {
   mrr: 'mrr',
@@ -30,8 +31,6 @@ export function formatPersistedRevenue(revenue: unknown, _mrr: number | null, ha
   const value = hasConnectedProvider && Number.isFinite(numericRevenue) && numericRevenue >= 0 ? numericRevenue : null
 
   if (value === null) return null
-  if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`.replace('.0', '')
-  if (value >= 1_000) return `$${(value / 1_000).toFixed(1).replace('.0', '')}K`
   return `$${Math.round(value)}`
 }
 
@@ -49,7 +48,7 @@ export async function fetchCountryStartups({ country, limit, offset }: {
     .order('revenue', { ascending: false, nullsFirst: false })
     .range(offset, offset + limit)
 
-  if (error) throw createError({ statusCode: 500, message: error.message })
+  if (error) throw createError({ statusCode: 500, message: 'Ranking no disponible' })
 
   const rows = data || []
   const items: CountryStartupItem[] = rows.slice(0, limit).map(row => {
@@ -91,6 +90,9 @@ function mapRow(row: Record<string, unknown>, searchCategory?: string): SaasList
   let selectedCountry = countries[0] || null
   const providerRelation = row.payment_providers as { slug?: string } | { slug?: string }[] | null
   const providerSlug = Array.isArray(providerRelation) ? providerRelation[0]?.slug : providerRelation?.slug
+  // Incógnito: no se exponen MRR, facturación ni fundador, aunque la fila llegue a la respuesta.
+  const isIncognito = row.is_incognito === true || row.is_incognito === 'true'
+  const mrrValue = isIncognito || row.mrr === null ? null : Number(row.mrr)
 
   return {
     id: row.id as string,
@@ -98,10 +100,15 @@ function mapRow(row: Record<string, unknown>, searchCategory?: string): SaasList
     slug: (row.slug as string) || null,
     logoUrl: getPublicLogoUrl(row.logo_url),
     websiteUrl: row.website_url as string | null,
-    founderName: row.founder_name as string | null,
-    isIncognito: row.is_incognito === true || row.is_incognito === 'true',
-    mrr: row.mrr === null ? null : Number(row.mrr),
-    revenue: formatPersistedRevenue(row.revenue, row.mrr === null ? null : Number(row.mrr), Boolean(providerSlug)),
+    founderName: isIncognito ? null : row.founder_name as string | null,
+    founderAvatarUrl: (() => {
+      const founder = row.founder as { avatar_url?: string | null } | { avatar_url?: string | null }[] | null
+      const avatarUrl = Array.isArray(founder) ? founder[0]?.avatar_url : founder?.avatar_url
+      return avatarUrl ? getPublicLogoUrl(avatarUrl) : null
+    })(),
+    isIncognito,
+    mrr: mrrValue,
+    revenue: isIncognito ? null : formatPersistedRevenue(row.revenue, mrrValue, Boolean(providerSlug)),
     currency: row.currency as string,
     category: selectedCat?.name ?? '',
     categorySlug: selectedCat?.slug ?? '',
@@ -114,8 +121,14 @@ function mapRow(row: Record<string, unknown>, searchCategory?: string): SaasList
   }
 }
 
-export async function fetchSaasList(params: ListQueryParams = {}): Promise<SaasListItem[]> {
-  const { sort = 'mrr', category, country, countries, provider, q, limit, offset = 0, excludeIncognito = false } = params
+export interface SaasListPage {
+  items: SaasListItem[]
+  nextOffset: number
+  exhausted: boolean
+}
+
+export async function fetchSaasListPage(params: ListQueryParams = {}): Promise<SaasListPage> {
+  const { sort = 'mrr', category, country, countries, provider, q, limit, offset = 0, excludeIncognito = false, onlyWithRevenue = false } = params
   const column = SORT_COLUMN[sort]
   const nullsFirst = sort === 'mrr' ? false : false
   const pageSize = normalizePageSize(limit)
@@ -123,6 +136,7 @@ export async function fetchSaasList(params: ListQueryParams = {}): Promise<SaasL
 
   const selectQuery = `
     id, name, slug, logo_url, website_url, founder_name, startup_type,
+    founder:founders!saas_entries_founder_id_fkey ( avatar_url ),
     is_incognito, mrr, revenue, currency, views, published_at,
     categories!saas_categories${category ? '!inner' : ''} ( name, slug ),
     countries!saas_countries${country || countries?.length ? '!inner' : ''} ( name, slug, flag, iso_code ),
@@ -142,14 +156,17 @@ export async function fetchSaasList(params: ListQueryParams = {}): Promise<SaasL
   if (countries?.length) query = query.in('countries.slug', countries)
   if (provider) query = query.eq('payment_providers.slug', provider)
   if (excludeIncognito) query = query.not('is_incognito', 'is', true)
-  if (q?.trim()) {
-    const term = `%${q.trim()}%`
-    query = query.or(`name.ilike.${term},founder_name.ilike.${term}`)
+  if (onlyWithRevenue) query = query.gt('revenue', 0)
+  const term = sanitizeSearchTerm(q)
+  if (term) {
+    query = query.or(`name.ilike.%${term}%,founder_name.ilike.%${term}%`)
   }
 
   const { data, error } = await query
-  if (error) throw createError({ statusCode: 500, message: error.message })
+  if (error) throw createError({ statusCode: 500, message: 'Ranking no disponible' })
   let rawData = (data ?? []) as any[]
+  // Filas devueltas por la BD antes de los filtros en JS: son las que avanzan el offset.
+  const dbRowCount = rawData.length
 
   if (excludeIncognito) {
     rawData = rawData.filter(row => row.is_incognito !== true && row.is_incognito !== 'true')
@@ -163,7 +180,7 @@ export async function fetchSaasList(params: ListQueryParams = {}): Promise<SaasL
     }
 
     return item
-  })
+  }).filter(item => !onlyWithRevenue || parseFormattedRevenue(item.revenue, item.mrr) > 0)
 
   if (sort === 'mrr') {
     items.sort((a, b) => {
@@ -179,5 +196,117 @@ export async function fetchSaasList(params: ListQueryParams = {}): Promise<SaasL
 
   }
 
-  return items
+  return {
+    items,
+    nextOffset: pageOffset + dbRowCount,
+    exhausted: dbRowCount < pageSize,
+  }
+}
+
+export type RankingPhase = 'revenue' | 'views'
+
+export interface RankingPage {
+  items: SaasListItem[]
+  phase: RankingPhase
+  nextOffset: number
+  exhausted: boolean
+}
+
+const RANKING_SELECT = `
+    id, name, slug, logo_url, website_url, founder_name, startup_type,
+    founder:founders!saas_entries_founder_id_fkey ( avatar_url ),
+    is_incognito, mrr, revenue, currency, views, published_at,
+    categories!saas_categories ( name, slug ),
+    countries!saas_countries ( name, slug, flag, iso_code ),
+    payment_providers ( name, slug )
+  `
+
+// Valor legacy: MRR × 12 es una estimación, no cargos verificados.
+function isLegacyRevenue(row: any): boolean {
+  if (row.mrr === null || row.mrr === undefined) return false
+  const mrr = Number(row.mrr)
+  return mrr > 0 && Number(row.revenue) === mrr * 12
+}
+
+function hasPositiveRevenue(row: any): boolean {
+  return Number(row.revenue) > 0
+}
+
+// Fase revenue: revenue > 0 (las legacy se descartan en JS). Fase views: el resto,
+// incluidas las legacy. PostgREST no puede comparar revenue con mrr*12, así que la
+// fase views trae también filas con mrr > 0 que tengan revenue > 0 y se descartan en JS.
+function buildRankingQuery(phase: RankingPhase, offset: number, limit: number) {
+  let query = supabase
+    .from('saas_entries')
+    .select(RANKING_SELECT)
+    .eq('status', 'published')
+    .not('is_incognito', 'is', true)
+
+  query = phase === 'revenue'
+    ? query.gt('revenue', 0).order('revenue', { ascending: false }).order('id', { ascending: true })
+    : query.or('revenue.is.null,revenue.lte.0,mrr.gt.0').order('views', { ascending: false }).order('id', { ascending: true })
+
+  return query.range(offset, offset + limit - 1)
+}
+
+function mapRankingRow(row: any): SaasListItem {
+  const item = mapRow(row as Record<string, unknown>)
+  if (isLegacyRevenue(row)) item.revenue = null
+  return item
+}
+
+// Una petición por bloque (salvo cuando el bloque cruza de fase: entonces, dos).
+// El cursor es (phase, offset) con offsets de BD, así que no se pierde ni duplica nada aunque se descarten filas en JS.
+export async function fetchRankingPage({ phase = 'revenue', offset = 0, limit }: {
+  phase?: RankingPhase
+  offset?: number
+  limit?: number
+}): Promise<RankingPage> {
+  const pageSize = normalizePageSize(limit)
+  const pageOffset = normalizeOffset(offset)
+
+  if (phase === 'revenue') {
+    const { data, error } = await buildRankingQuery('revenue', pageOffset, pageSize)
+    if (error) throw createError({ statusCode: 500, message: 'Ranking no disponible' })
+    const rows = (data ?? []) as any[]
+    const items = rows.filter(row => !isLegacyRevenue(row)).map(mapRankingRow)
+
+    if (rows.length === pageSize) {
+      return { items, phase: 'revenue', nextOffset: pageOffset + rows.length, exhausted: false }
+    }
+
+    // La fase revenue ya no tiene filas desde este offset: completa el bloque con la fase views desde 0.
+    const remaining = pageSize - rows.length
+    const { data: viewData, error: viewError } = await buildRankingQuery('views', 0, remaining)
+    if (viewError) throw createError({ statusCode: 500, message: 'Ranking no disponible' })
+    const viewRows = (viewData ?? []) as any[]
+    const viewItems = viewRows
+      .filter(row => !hasPositiveRevenue(row) || isLegacyRevenue(row))
+      .map(mapRankingRow)
+
+    return {
+      items: [...items, ...viewItems],
+      phase: 'views',
+      nextOffset: viewRows.length,
+      exhausted: viewRows.length < remaining,
+    }
+  }
+
+  const { data, error } = await buildRankingQuery('views', pageOffset, pageSize)
+  if (error) throw createError({ statusCode: 500, message: 'Ranking no disponible' })
+  const rows = (data ?? []) as any[]
+  const items = rows
+    .filter(row => !hasPositiveRevenue(row) || isLegacyRevenue(row))
+    .map(mapRankingRow)
+
+  return {
+    items,
+    phase: 'views',
+    nextOffset: pageOffset + rows.length,
+    exhausted: rows.length < pageSize,
+  }
+}
+
+export async function fetchSaasList(params: ListQueryParams = {}): Promise<SaasListItem[]> {
+  return (await fetchSaasListPage(params)).items
 }

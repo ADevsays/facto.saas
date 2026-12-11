@@ -2,8 +2,11 @@
 import { ref } from 'vue'
 import { useAdFreeModal } from '~/composables/useAdFreeModal'
 import { useFounderSession } from '~/composables/useFounderSession'
+import { useAdAnalytics } from '../composables/useAdAnalytics'
+import { safeHttpUrl } from '~/utils/safeUrl'
 
-const { isOpen, close } = useAdFreeModal()
+const { isOpen, source, close } = useAdFreeModal()
+const analytics = useAdAnalytics()
 const { founder } = useFounderSession()
 
 const loading = ref(false)
@@ -19,8 +22,10 @@ async function handleProceedToPayment() {
         email: founder.value?.email
       }
     })
-    if (res?.checkoutUrl) {
-      window.open(res.checkoutUrl, '_blank')
+    const checkoutUrl = safeHttpUrl(res?.checkoutUrl)
+    if (checkoutUrl) {
+      window.open(checkoutUrl, '_blank', 'noopener,noreferrer')
+      analytics.trackFreeCheckoutStarted(source.value)
       close()
       loading.value = false
     }

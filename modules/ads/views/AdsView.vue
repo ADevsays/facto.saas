@@ -3,5 +3,5 @@ import AdsBandSection from '../sections/AdsBandSection.vue'
 </script>
 
 <template>
-  <AdsBandSection />
+  <AdsBandSection placement="dashboard" />
 </template>

@@ -1,10 +1,26 @@
+import { triggerRankingMoveCheck } from '~/modules/notifier/server/services/ranking-move-notifier.service'
 import { supabase } from '~/server/lib/supabase'
 import { processProviderInfo } from '~/modules/add-saas/server/services/saas.service'
+import { isKnownProvider } from '~/modules/add-saas/server/services/provider.factory'
+import {
+  getFounderSessionEmail,
+  parseBoundedText,
+  parseHttpsUrl,
+  parseProfileName
+} from '~/modules/add-saas/server/utils/founder-guards'
+
+const FOUNDER_COLUMNS = 'id, email, name, twitter_url, linkedin_url, instagram_url, country_slug, created_at'
 
 export default defineEventHandler(async (event) => {
+  // Reclamar exige sesion de fundador (OTP previo). El email de la sesion es la unica fuente de verdad.
+  const sessionEmail = await getFounderSessionEmail(getCookie(event, 'facto_founder_token') || getHeader(event, 'x-founder-token'))
+  if (!sessionEmail) {
+    throw createError({ statusCode: 401, message: 'Inicia sesión como fundador para reclamar esta startup.' })
+  }
+
   const body = await readBody<{
     saasId: string
-    email: string
+    email?: string
     name?: string
     countrySlug?: string
     twitterUrl?: string
@@ -15,23 +31,25 @@ export default defineEventHandler(async (event) => {
     providerKey?: string
   }>(event)
 
-  if (!body.saasId || !body.email || !body.intent) {
-    throw createError({ statusCode: 400, message: 'saasId, email, and intent are required' })
+  if (!body || typeof body.saasId !== 'string' || !body.saasId || !body.intent) {
+    throw createError({ statusCode: 400, message: 'saasId and intent are required' })
   }
 
-  if (body.intent === 'founder' && !body.name) {
-    throw createError({ statusCode: 400, message: 'name is required for founder claim' })
-  }
-  
-  if (body.intent === 'mrr' && (!body.providerSlug || !body.providerKey)) {
-    throw createError({ statusCode: 400, message: 'provider and key are required for MRR verification' })
+  if (body.intent !== 'founder' && body.intent !== 'mrr') {
+    throw createError({ statusCode: 400, message: 'Intent no válido' })
   }
 
-  const email = body.email.trim().toLowerCase()
+  if (body.intent === 'mrr') {
+    const key = typeof body.providerKey === 'string' ? body.providerKey.trim() : ''
+    if (!isKnownProvider(body.providerSlug) || !key || key.length > 4096) {
+      throw createError({ statusCode: 400, message: 'provider and key are required for MRR verification' })
+    }
+    body.providerKey = key
+  }
 
   const { data: entry, error: entryError } = await supabase
     .from('saas_entries')
-    .select('id, founder_email, slug, saas_categories(categories(slug)), saas_countries(countries(slug))')
+    .select('id, founder_email, slug, status, mrr, saas_categories(categories(slug)), saas_countries(countries(slug))')
     .eq('id', body.saasId)
     .single()
 
@@ -39,8 +57,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Startup not found' })
   }
 
-  if (!entry.founder_email || entry.founder_email.trim().toLowerCase() !== email) {
-    throw createError({ statusCode: 403, message: 'Email does not match the registered founder email' })
+  if (!entry.founder_email || entry.founder_email.trim().toLowerCase() !== sessionEmail) {
+    throw createError({ statusCode: 403, message: 'La sesión no corresponde al fundador registrado de esta startup' })
   }
 
   if (body.intent === 'mrr') {
@@ -55,6 +73,7 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 400, message: 'Invalid provider details or MRR could not be verified' })
     }
 
+    // No cambia el estado de publicacion: la revision humana sigue mandando.
     const { error: updateError } = await supabase
       .from('saas_entries')
       .update({
@@ -62,7 +81,6 @@ export default defineEventHandler(async (event) => {
         provider_key_encrypted: pData.providerKeyEncrypted,
         ...(pData.mrr !== null && { mrr: pData.mrr, revenue: 0 }),
         ...(pData.currency && { currency: pData.currency }),
-        status: 'published'
       })
       .eq('id', body.saasId)
 
@@ -70,12 +88,18 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 500, message: 'Failed to update MRR info' })
     }
 
+    if (pData.mrr !== null) {
+      triggerRankingMoveCheck({ startupId: body.saasId, oldMrr: (entry as any).mrr ?? null, newMrr: pData.mrr })
+    }
+
     // Async Background Sync
     ;(async () => {
       try {
         const { getProvider } = await import('~/modules/add-saas/server/services/provider.factory')
         const service = getProvider(body.providerSlug as any)
-        if (service.getHistory) {
+        // El marcador OAuth de MercadoPago no es una credencial real: no hay historial que consultar
+        const isMpOauthMarker = body.providerSlug === 'mercadopago' && body.providerKey === 'MERCADO_PAGO_OAUTH_TOKEN'
+        if (service.getHistory && !isMpOauthMarker) {
           const history = await service.getHistory(body.providerKey!)
           if (history) {
             let realAllTimeRevenue = 0
@@ -123,6 +147,7 @@ export default defineEventHandler(async (event) => {
                 revenue: Math.round(realAllTimeRevenue)
               }).eq('id', body.saasId)
             ])
+            triggerRankingMoveCheck({ startupId: body.saasId, oldMrr: pData.mrr ?? (entry as any).mrr ?? null, newMrr: mrrVal })
           }
         }
       } catch (e) {
@@ -133,40 +158,68 @@ export default defineEventHandler(async (event) => {
     return { success: true, mrr: pData.mrr }
   }
 
-  const { data: founder, error: founderError } = await supabase
-    .from('founders')
-    .upsert(
-      {
-        email,
-        name: body.name!.trim(),
-        twitter_url: body.twitterUrl?.trim() || null,
-        linkedin_url: body.linkedinUrl?.trim() || null,
-        instagram_url: body.instagramUrl?.trim() || null,
-        country_slug: body.countrySlug?.trim() || null,
-      },
-      { onConflict: 'email' }
-    )
-    .select('id, email, name, twitter_url, linkedin_url, instagram_url, country_slug, created_at')
-    .single()
+  // Intent founder: el perfil existente no se sobrescribe; solo se crea si no existe y se vincula.
+  const name = parseProfileName(body.name)
+  if (!name) {
+    throw createError({ statusCode: 400, message: 'El nombre debe tener entre 1 y 80 caracteres y no puede incluir comas ni paréntesis.' })
+  }
 
-  if (founderError || !founder) {
+  const socials: Record<string, string | null> = {}
+  for (const [field, column] of [['twitterUrl', 'twitter_url'], ['linkedinUrl', 'linkedin_url'], ['instagramUrl', 'instagram_url']] as const) {
+    const raw = body[field]
+    if (!raw) continue
+    const url = parseHttpsUrl(raw)
+    if (!url) throw createError({ statusCode: 400, message: `La URL de ${field} debe ser https y válida.` })
+    socials[column] = url
+  }
+
+  let countrySlug: string | null = null
+  if (body.countrySlug) {
+    const parsed = parseBoundedText(body.countrySlug, 60)
+    if (parsed === null || !/^[a-z0-9-]+$/.test(parsed)) {
+      throw createError({ statusCode: 400, message: 'El país no es válido.' })
+    }
+    countrySlug = parsed
+  }
+
+  const { data: existing, error: lookupError } = await supabase
+    .from('founders')
+    .select(FOUNDER_COLUMNS)
+    .eq('email', sessionEmail)
+    .maybeSingle()
+
+  if (lookupError) {
     throw createError({ statusCode: 500, message: 'Failed to create or update founder profile' })
+  }
+
+  let founder = existing
+  if (!founder) {
+    const { data: created, error: insertError } = await supabase
+      .from('founders')
+      .insert({ email: sessionEmail, name, country_slug: countrySlug, ...socials })
+      .select(FOUNDER_COLUMNS)
+      .single()
+
+    if (insertError || !created) {
+      throw createError({ statusCode: 500, message: 'Failed to create or update founder profile' })
+    }
+    founder = created
   }
 
   const { error: updateError } = await supabase
     .from('saas_entries')
-    .update({ founder_id: founder.id, founder_name: body.name!.trim() })
+    .update({ founder_id: founder.id, founder_name: founder.name || name })
     .eq('id', body.saasId)
 
   if (updateError) {
     throw createError({ statusCode: 500, message: 'Failed to link founder to startup' })
   }
 
-  if (body.countrySlug) {
+  if (countrySlug) {
     const { data: country } = await supabase
       .from('countries')
       .select('id')
-      .eq('slug', body.countrySlug.trim())
+      .eq('slug', countrySlug)
       .single()
 
     if (country) {

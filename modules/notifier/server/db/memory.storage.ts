@@ -1,5 +1,5 @@
 import type { StorageProvider } from './storage.interface'
-import type { NotificationEvent, SystemSnapshotState, EventStatus } from '../../types'
+import type { NotificationEvent, SystemSnapshotState, EventStatus, EventType } from '../../types'
 
 export class MemoryStorageProvider implements StorageProvider {
   private events: Map<string, NotificationEvent> = new Map()
@@ -41,6 +41,26 @@ export class MemoryStorageProvider implements StorageProvider {
     return pending.slice(0, limit)
   }
 
+  async claimEvent(id: string): Promise<boolean> {
+    const event = this.events.get(id)
+    if (!event || event.status !== 'pending') return false
+    event.status = 'sending'
+    event.updatedAt = new Date().toISOString()
+    return true
+  }
+
+  async releaseStaleClaims(olderThanIso: string): Promise<number> {
+    let released = 0
+    for (const event of this.events.values()) {
+      if (event.status === 'sending' && (event.updatedAt || '') < olderThanIso) {
+        event.status = 'pending'
+        event.updatedAt = new Date().toISOString()
+        released++
+      }
+    }
+    return released
+  }
+
   async updateEventStatus(
     id: string,
     update: {
@@ -67,11 +87,21 @@ export class MemoryStorageProvider implements StorageProvider {
   async countSentMilestonesToday(todayDateStr: string): Promise<number> {
     let count = 0
     for (const e of this.events.values()) {
-      if (e.status === 'sent' && e.eventType !== 'digest' && e.processedAt?.startsWith(todayDateStr)) {
+      if (e.status === 'sent' && !['digest', 'hunt_weekly_recap', 'hunt_launch', 'ad_slot_taken'].includes(e.eventType) && e.processedAt?.startsWith(todayDateStr)) {
         count++
       }
     }
     return count
+  }
+
+  async getRecentEventsByType(eventType: EventType, sinceIso: string): Promise<NotificationEvent[]> {
+    return Array.from(this.events.values())
+      .filter(e => e.eventType === eventType && e.createdAt >= sinceIso)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  }
+
+  async getEventsSince(sinceIso: string): Promise<NotificationEvent[]> {
+    return Array.from(this.events.values()).filter(e => e.createdAt >= sinceIso)
   }
 
   async getLatestSnapshot(type = 'milestone'): Promise<{ id: string; state: SystemSnapshotState; createdAt: string } | null> {

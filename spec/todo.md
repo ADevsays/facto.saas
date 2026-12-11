@@ -2,10 +2,10 @@
 
 Aquí se registrarán todas las futuras tareas, ideas y cambios pendientes a implementar en Facto.
 
-## SEO Dinámico (Pendiente)
-- [ ] **Metadatos Dinámicos (`useSeoMeta`)**: Inyectar etiquetas de título, descripción e imagen (`og:image`) únicas en la vista de detalle del perfil de cada startup (`pages/saas/[slug].vue` o equivalente) basándose en los datos obtenidos de la BD.
-- [ ] **Sitemap Dinámico**: Instalar y configurar `@nuxtjs/sitemap` en `nuxt.config.ts`. Conectar la configuración para que haga una consulta a `saas_entries` en Supabase y genere automáticamente las URLs `/saas/[slug]` para el sitemap XML.
-- [ ] **Canonical Tags en Vistas con Filtros**: Agregar un tag `<link rel="canonical" href="https://tu-dominio/saas">` usando `useHead` en `SaasListView.vue` para evitar que Google indexe como contenido duplicado las variantes con query params (ej. `?c=design` o `?s=mrr`).
+## SEO Dinámico
+- [x] **Metadatos Dinámicos (`useSeoMeta`)**: Inyectar etiquetas de título, descripción e imagen (`og:image`) únicas en la vista de detalle del perfil de cada startup (`pages/saas/[slug]/index.vue`) basándose en los datos obtenidos de la BD.
+- [x] **Sitemap Dinámico**: Instalar y configurar `@nuxtjs/sitemap` en `nuxt.config.ts`. Conectar la configuración para que haga una consulta a `saas_entries` en Supabase y genere automáticamente las URLs `/saas/[slug]` para el sitemap XML.
+- [x] **Canonical Tags en Vistas con Filtros**: Agregar un tag `<link rel="canonical" href="https://www.factosaas.com/saas">` usando `useAppSeo` / `useHead` para evitar que Google indexe como contenido duplicado las variantes con query params (ej. `?c=design` o `?s=mrr`).
 - [ ] **Google Search Console**: Dar de alta el dominio y enviar la URL del sitemap dinámico generado cuando la web esté en producción.
 
 ## Módulo de Ads & Subasta
@@ -20,3 +20,10 @@ Aquí se registrarán todas las futuras tareas, ideas y cambios pendientes a imp
 - [x] **Homologación de Alturas y Estabilización de Marquesina**: Altura fija y estricta en todas las tarjetas (`h-[66px] md:h-[72px]`) y claves inmutables en `v-for` para erradicar el salto del Slot #1 y prevenir layout shifts (CLS).
 - [ ] **Migración SQL en Supabase**: Ejecutar `ALTER TABLE ads ADD COLUMN IF NOT EXISTS position INTEGER...` en la consola de Supabase si se desea indexar y almacenar nativamente todas las columnas adicionales.
 
+## Facto Hunt — cierre y activación
+- [x] Implementar la feature Hunt del proto: ranking, votos, ratings, comentarios, moderación, alta/activación de startups, integración de perfil/dashboard y SEO.
+- [x] Aplicar el esquema Hunt, los índices de claves foráneas y el cambio `temp_key` → `upload_reference` en Supabase `FactoSaas Recap` (`ewdajymvljgyumiamrqx`).
+- [x] Usar el bucket existente `saas_logos` para screenshots optimizados bajo `hunt/`; eliminar dependencias y configuración de AWS.
+- [x] Configurar `HUNT_IDENTITY_SECRET` y `HUNT_IP_HASH_SECRET` en el runtime del despliegue.
+- [x] Ejecutar build, pruebas y smoke test de upload/lectura/eliminación de screenshots y flujos principales de Hunt.
+- [x] Activar `HUNT_ENABLED=true` después de completar la configuración y validación anteriores.

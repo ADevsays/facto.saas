@@ -10,6 +10,8 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
  */
 async function getRates(): Promise<Record<string, number>> {
   const now = Date.now()
+  // Si la API de tasas cae, mejor una tasa de ayer que sumar MXN/COP como si fueran USD.
+  let staleRates: Record<string, number> | null = null
 
   try {
     // 1. Check Supabase (Persistent across Vercel cold starts)
@@ -20,6 +22,7 @@ async function getRates(): Promise<Record<string, number>> {
       .single()
 
     if (dbCache && dbCache.rates) {
+      staleRates = dbCache.rates
       const updated = new Date(dbCache.updated_at).getTime()
       if (now - updated < CACHE_TTL_MS) {
         return dbCache.rates
@@ -40,13 +43,13 @@ async function getRates(): Promise<Record<string, number>> {
     console.error('[currency] Failed to fetch exchange rates:', err)
   }
 
-  return {}
+  return staleRates || {}
 }
 
 /**
  * Converts any amount from a given currency to USD.
  * Currency codes are case-insensitive.
- * If currency is not found or is USD, returns the original amount.
+ * USD returns the original amount; an unknown currency throws (never converts 1:1).
  */
 export async function convertToUsd(amount: number, currency: string): Promise<number> {
   const code = (currency || 'USD').toUpperCase()
@@ -60,6 +63,7 @@ export async function convertToUsd(amount: number, currency: string): Promise<nu
     return amount / rate
   }
 
-  // Fallback to raw amount if currency code not found
-  return amount
+  // Sin tasa no se inventa un valor: sumar 1:1 inflaría el MRR 20–4000x. El llamador trata el error
+  // como fallo temporal del proveedor y no persiste el MRR.
+  throw new Error(`[currency] No exchange rate available for ${code}`)
 }

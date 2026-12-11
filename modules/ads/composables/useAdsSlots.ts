@@ -1,5 +1,6 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { AdSlot } from '../types'
+import { AD_SLOT_COUNT, getAdSlotBasePrice } from '../const/slots'
 
 let syncChannel: BroadcastChannel | null = null
 let activeListeners = 0
@@ -16,7 +17,13 @@ export function useAdsSlots() {
     pending.value = true
     try {
       const slots = await $fetch<AdSlot[]>('/api/ads/slots')
-      if (slots.length === 20) slotsState.value = slots
+      if (slots.length === AD_SLOT_COUNT) {
+        const hasLoadedAds = slots.some(s => !s.isAvailable && s.ad)
+        const currentHasAds = slotsState.value.some(s => !s.isAvailable && s.ad)
+        if (hasLoadedAds || !currentHasAds) {
+          slotsState.value = slots
+        }
+      }
     } finally {
       pending.value = false
     }
@@ -48,12 +55,12 @@ export function useAdsSlots() {
   }
 
   const safeSlots = computed<AdSlot[]>(() => {
-    if (slotsState.value.length === 20) {
+    if (slotsState.value && slotsState.value.length > 0) {
       return slotsState.value
     }
     const list: AdSlot[] = []
-    for (let i = 1; i <= 20; i++) {
-      const base = i === 1 ? 10 : 1
+    for (let i = 1; i <= AD_SLOT_COUNT; i++) {
+      const base = getAdSlotBasePrice(i)
       list.push({
         position: i,
         ad: null,
@@ -66,12 +73,16 @@ export function useAdsSlots() {
   })
 
   const freeSlotsCount = computed(() => safeSlots.value.filter(s => s.isAvailable).length)
+  const frontSlots = computed(() => safeSlots.value.slice(0, 5))
+  const backSlots = computed(() => safeSlots.value.slice(5, 10))
   const topSlots = computed(() => safeSlots.value.slice(0, 10))
   const bottomSlots = computed(() => safeSlots.value.slice(10, 20))
 
   return {
     slots: slotsState,
     safeSlots,
+    frontSlots,
+    backSlots,
     topSlots,
     bottomSlots,
     freeSlotsCount,

@@ -4,6 +4,8 @@ import SaasProfileView from '~/modules/visuals/views/SaasProfileView.vue'
 import SaasProfileSkeleton from '~/modules/visuals/components/SaasProfileSkeleton.vue'
 import { computed, watchEffect } from 'vue'
 import { useAppSchema } from '~/composables/useAppSchema'
+import { normalizeOgCount } from '~/utils/ogNumbers'
+import { safePublicHttpsUrl } from '~/utils/safeUrl'
 
 const route = useRoute()
 const slug = computed(() => route.params.slug as string)
@@ -57,7 +59,8 @@ const revenueDisplay = computed(() => {
   return '$0'
 })
 
-const viewsDisplay = computed(() => Number(saasForSeo.value?.views || 0).toLocaleString())
+// Raw, always-finite count for the OG island; the island formats it.
+const viewsForOg = computed(() => normalizeOgCount(saasForSeo.value?.views))
 
 const categoryForSeo = computed(() => saasForSeo.value?.category || (locale.value === 'en' ? 'SaaS' : 'SaaS'))
 const countryForSeo = computed(() => {
@@ -106,7 +109,7 @@ useHead(() => {
 const localePath = useLocalePath()
 
 function resolveOgLogoUrl(logoUrl?: string | null, websiteUrl?: string | null): string {
-  const raw = String(logoUrl || '').trim()
+  const raw = safePublicHttpsUrl(logoUrl) ?? ''
   const clean = raw.toLowerCase().split('?')[0]
   if (raw && !clean.endsWith('.ico') && !/(?:google\.com\/s2\/favicons|gstatic\.com\/faviconV2|icons\.duckduckgo\.com\/ip3\/|icon\.horse\/icon\/)/i.test(raw)) return raw
 
@@ -129,9 +132,9 @@ if (import.meta.server && profileSaas.value) {
       name: String(serverSaas.name || 'SaaS'),
       logoUrl: resolveOgLogoUrl(serverSaas.logoUrl, serverSaas.websiteUrl),
       badgeUrl: String(serverSaas.latestMilestoneBadgeUrl || ''),
-      milestone: serverSaas.latestMilestone,
+      milestone: normalizeOgCount(serverSaas.latestMilestone),
       revenue: String(revenueDisplay.value),
-      views: String(viewsDisplay.value),
+      views: viewsForOg.value,
       category: String(serverSaas.categories?.[0]?.name || 'Software'),
       categorySlug: String(serverSaas.categories?.[0]?.slug || 'software')
     })
@@ -140,7 +143,7 @@ if (import.meta.server && profileSaas.value) {
       name: String(serverSaas.name || 'SaaS'),
       logoUrl: resolveOgLogoUrl(serverSaas.logoUrl, serverSaas.websiteUrl),
       revenue: String(revenueDisplay.value),
-      views: String(viewsDisplay.value),
+      views: viewsForOg.value,
       category: String(serverSaas.categories?.[0]?.name || 'Software'),
       categorySlug: String(serverSaas.categories?.[0]?.slug || 'software')
     })

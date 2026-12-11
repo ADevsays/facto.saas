@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Users, ScanSearch, TicketCheck, Loader2, X } from 'lucide-vue-next'
+import { Loader2, X } from 'lucide-vue-next'
 import { useAddAdModal } from '../composables/useAddAdModal'
 import { useAdsSlots } from '../composables/useAdsSlots'
 import { useAdCheckout } from '../composables/useAdCheckout'
 import { useAdSetupForm } from '../composables/useAdSetupForm'
+import { useAdAnalytics } from '../composables/useAdAnalytics'
+import type { AdModalCloseMethod } from '../const/analytics'
 import { useLanguage } from '~/composables/useLanguage'
 import { useOtpModal } from '~/composables/useOtpModal'
 import { useFounderSession } from '~/composables/useFounderSession'
@@ -16,6 +18,7 @@ import AddAdSuccessState from './AddAdSuccessState.vue'
 
 import es from '../locales/es.json'
 import en from '../locales/en.json'
+import { AD_SLOT_COUNT } from '../const/slots'
 
 const route = useRoute()
 const router = useRouter()
@@ -26,25 +29,18 @@ const { founder, checkSession } = useFounderSession()
 const { playNextKeySound } = useKeycapSound()
 
 const { isOpen, mode, selectedSlot, targetPrice, targetAdName, setupToken, verifiedEmail, close, openForSetup } = useAddAdModal()
+const analytics = useAdAnalytics()
 const { slots, refresh: refreshSlots, freeSlotsCount } = useAdsSlots()
 const animatedSlot = ref<number | null>(null)
 let selectionAnimationTimer: ReturnType<typeof setTimeout> | undefined
 
 const availabilityColor = computed(() => {
-  const count = Math.max(0, Math.min(20, freeSlotsCount.value))
-  const hue = count <= 15
-    ? (count / 15) * 35
-    : 35 + ((count - 15) / 5) * 107
+  const count = Math.max(0, Math.min(AD_SLOT_COUNT, freeSlotsCount.value))
+  const ratio = count / AD_SLOT_COUNT
+  const hue = ratio <= 0.75
+    ? (ratio / 0.75) * 35
+    : 35 + ((ratio - 0.75) / 0.25) * 107
   return `hsl(${hue} 92% 60%)`
-})
-
-const availabilityStyle = computed(() => {
-  const color = availabilityColor.value
-  return {
-    color,
-    backgroundColor: '#131316',
-    boxShadow: `0 0 22px color-mix(in srgb, ${color} 18%, transparent)`
-  }
 })
 
 const {
@@ -64,8 +60,58 @@ const {
   targetPrice,
   targetAdName,
   slots,
-  onCheckoutSuccess: () => close()
+  onCheckoutSuccess: () => close('checkout', customBid.value)
 })
+
+const isFirstSelected = computed(() => selectedSlot.value === 1)
+const accentColor = computed(() => isFirstSelected.value ? '#FFD700' : '#00D4FF')
+const slotPartner = computed(() => selectedSlot.value <= 5 ? selectedSlot.value + 5 : selectedSlot.value <= 10 ? selectedSlot.value - 5 : 0)
+
+function fmt(tpl: string, vars: Record<string, string | number>) {
+  return Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), tpl)
+}
+
+type PreviewCell = { n: number, mine: boolean }
+
+// Riel izquierdo (#1..#5): el puesto elegido (<=10) reemplaza a su pareja de la columna.
+const leftRail = computed<PreviewCell[]>(() =>
+  [1, 2, 3, 4, 5].map(r => {
+    const sel = selectedSlot.value
+    const n = sel <= 10 && ((sel - 1) % 5) + 1 === r ? sel : r
+    return { n, mine: n === sel }
+  })
+)
+const rightRail = computed<PreviewCell[]>(() => [11, 12].map(n => ({ n, mine: n === selectedSlot.value })))
+
+// Barra móvil: el puesto elegido entre sus vecinos.
+const barCells = computed(() => {
+  const sel = selectedSlot.value
+  const pos = sel === 1 ? [1, 2, 3] : sel === AD_SLOT_COUNT ? [AD_SLOT_COUNT - 2, AD_SLOT_COUNT - 1, AD_SLOT_COUNT] : [sel - 1, sel, sel + 1]
+  return pos.map(n => {
+    const s = allSlotsList.value.find(x => x.position === n)
+    return { n, mine: n === sel, free: s ? s.isAvailable : true }
+  })
+})
+
+const previewCaption = computed(() => {
+  const slot = selectedSlot.value
+  const key = slot <= 10 ? 'preview_caption_left' : 'preview_caption_right'
+  return fmt(t.value.modal.sale[key], { slot, partner: slotPartner.value })
+})
+const barCaption = computed(() => fmt(t.value.modal.sale.preview_caption_bar, { slot: selectedSlot.value }))
+
+const saleNote = computed(() => {
+  const slot = selectedSlot.value
+  if (!isSlotAvailable.value) return fmt(t.value.modal.sale.note_taken, { slot, below: minPrice.value - 1 })
+  if (slot === 1) return fmt(t.value.modal.sale.note_free_first, { price: minPrice.value })
+  return fmt(t.value.modal.sale.note_free, { slot, price: minPrice.value })
+})
+
+function railCellClass(c: PreviewCell) {
+  return c.mine
+    ? (c.n === 1 ? 'border-[#FFD700] bg-[#FFD700]/[0.08] shadow-[0_0_16px_rgba(255,215,0,0.15)]' : 'border-[#00D4FF] bg-[#00D4FF]/[0.08] shadow-[0_0_16px_rgba(0,212,255,0.2)]')
+    : 'border-white/10 bg-[#0c0c10] opacity-55'
+}
 
 const {
   email,
@@ -91,7 +137,18 @@ const {
   }
 })
 
+function dismiss(method: AdModalCloseMethod) {
+  if (method === 'close_button') analytics.recordModalInteraction('close_button')
+  close(method, customBid.value)
+}
+
+function onCheckoutClick() {
+  analytics.recordModalInteraction('checkout_button', { slotPosition: selectedSlot.value, bidValue: customBid.value })
+  startCheckout()
+}
+
 async function onSelectSlot(pos: number) {
+  analytics.recordModalInteraction('slot_row', { slotPosition: pos })
   const changed = pos !== selectedSlot.value
   selectSlot(pos)
   if (changed) playNextKeySound()
@@ -105,9 +162,8 @@ async function onSelectSlot(pos: number) {
 }
 
 function handleSubmitSetup() {
-  const qPrice = Number(route.query.price)
-  const setupPrice = (qPrice && !isNaN(qPrice)) ? qPrice : undefined
-  submitSetup(setupPrice)
+  // El monto lo fija el pago verificado en el servidor; el de la URL ya no se usa.
+  submitSetup()
 }
 
 function startAdSetupFlow(slot = selectedSlot.value) {
@@ -157,7 +213,7 @@ watch(isOpen, async (val) => {
 
     if (route.query.slot) {
       const qSlot = Number(route.query.slot)
-      if (qSlot >= 1 && qSlot <= 20) {
+      if (qSlot >= 1 && qSlot <= AD_SLOT_COUNT) {
         selectedSlot.value = qSlot
       }
     }
@@ -196,127 +252,178 @@ watch(minPrice, (newMin) => {
 
 <template>
   <Transition name="backdrop">
-    <div v-if="isOpen" class="fixed inset-0 z-[90] bg-black/80 backdrop-blur-md" @click="close" />
+    <div v-if="isOpen" class="fixed inset-0 z-[90] bg-black/55 backdrop-blur-md" @click="dismiss('backdrop')" />
   </Transition>
 
   <Transition name="fade">
-    <div v-if="isOpen" class="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 pointer-events-none" @click.self="close">
+    <div v-if="isOpen" class="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 pointer-events-none" @click.self="dismiss('backdrop')">
       <div
-        class="ad-modal-shell relative w-full max-w-[900px] min-h-0 bg-[#0c0c10] border border-white/10 rounded-3xl overflow-hidden shadow-[0_30px_100px_rgba(0,0,0,0.85)] flex flex-col max-h-[calc(100dvh-1rem)] sm:max-h-[90vh] pointer-events-auto"
+        class="ad-modal-shell relative w-full max-w-[540px] min-h-0 bg-[#0c0c10] border border-white/10 rounded-3xl overflow-hidden shadow-[0_30px_100px_rgba(0,0,0,0.85)] flex flex-col max-h-[calc(100dvh-1.5rem)] sm:max-h-[90vh] pointer-events-auto"
       >
         <!-- Header -->
-        <div class="px-6 pt-6 pb-2 sm:px-8 md:px-9 sm:pt-7 flex items-start justify-between">
-          <div class="flex flex-col gap-1 pr-3 min-w-0">
-            <h2 class="font-serif text-[28px] sm:text-[36px] md:text-[40px] text-white tracking-tight leading-[1.05] whitespace-normal break-words">
-              {{ mode === 'setup' ? t.modal.setup.title : t.modal.sale.title }}
+        <div class="px-5 pt-6 pb-2 sm:px-[34px] sm:pt-[30px] flex items-start justify-between gap-3">
+          <div class="flex flex-col gap-2.5 min-w-0">
+            <h2 class="font-serif font-medium text-[27px] sm:text-[32px] text-white tracking-[-0.015em] leading-[1.1] whitespace-normal break-words">
+              <template v-if="mode === 'setup'">{{ t.modal.setup.title }}</template>
+              <template v-else>{{ t.modal.sale.title_start }} <em class="italic text-[#00D4FF]">{{ t.modal.sale.title_highlight }}</em></template>
             </h2>
-            <p class="text-[11px] sm:text-xs font-mono font-normal text-[#00D4FF] tracking-[0.04em]">
-              {{ mode === 'setup' ? t.modal.setup.subtitle : t.modal.sale.subtitle }}
+            <p
+              v-if="mode === 'setup'"
+              class="text-[11px] sm:text-xs font-mono font-normal text-neutral-400 tracking-[0.04em]"
+            >
+              {{ t.modal.setup.subtitle }}
             </p>
+            <template v-else>
+              <p class="hidden sm:block text-sm font-light leading-[1.55] text-neutral-300">{{ t.modal.sale.subtitle }}</p>
+              <p class="sm:hidden text-sm font-light leading-[1.55] text-neutral-300">{{ t.modal.sale.subtitle_mobile }}</p>
+            </template>
           </div>
           <button
             type="button"
-            @click="close"
-            class="text-neutral-500 hover:text-white transition-colors p-1.5 -mr-2 -mt-1 rounded-lg hover:bg-white/5 shrink-0 cursor-pointer"
+            @click="dismiss('close_button')"
+            :aria-label="t.modal.sale.close"
+            class="text-neutral-500 hover:text-white transition-colors w-11 h-11 -mr-3 -mt-2.5 rounded-lg hover:bg-white/5 shrink-0 cursor-pointer flex items-center justify-center focus-visible:outline-2 focus-visible:outline-[#00D4FF]"
           >
             <X class="w-5 h-5" />
           </button>
         </div>
 
         <!-- Body -->
-        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-4 sm:px-8 md:px-9 sm:pb-5 pt-2 flex flex-col gap-3 custom-scrollbar">
+        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[22px] sm:px-[34px] sm:pb-7 pt-3 flex flex-col gap-4 custom-scrollbar">
 
           <!-- SALE MODE -->
           <template v-if="mode === 'sale'">
-            <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-5 items-start font-mono text-[13px]">
-              <div class="min-w-0 flex flex-col gap-3">
-                <div class="grid grid-cols-3 gap-2.5 lg:gap-3">
-                  <div class="min-h-[104px] rounded-2xl border border-white/10 bg-white/[0.035] px-2 py-2.5 flex flex-col items-center justify-center text-center gap-1.5">
-                    <Users class="w-6 h-6 text-white" />
-                    <strong class="text-white text-base font-mono leading-tight">{{ t.modal.sale.audience_value }}</strong>
-                    <span class="min-h-[22px] flex items-center justify-center text-[9px] sm:text-[10px] leading-snug text-neutral-300 font-mono">{{ t.modal.sale.audience_label }}</span>
+            <div class="flex flex-col gap-5">
+              <!-- Vista previa -->
+              <section class="flex flex-col gap-2">
+                <span class="font-mono text-[11px] tracking-[0.1em] uppercase text-neutral-500">{{ t.modal.sale.preview_label }}</span>
+
+                <!-- Escritorio: rieles -->
+                <div class="hidden sm:flex gap-2.5 rounded-[14px] border border-white/10 bg-[#07070a] p-2.5" aria-hidden="true">
+                  <div class="flex-none w-[118px] flex flex-col gap-1">
+                    <div
+                      v-for="c in leftRail"
+                      :key="'l' + c.n"
+                      class="h-7 box-border rounded-lg border px-[7px] flex items-center gap-1.5 transition-all"
+                      :class="railCellClass(c)"
+                    >
+                      <span class="flex-none font-mono text-[9px] font-bold" :style="{ color: c.mine ? accentColor : '#737373' }">#{{ c.n }}</span>
+                      <div class="flex-none w-4 h-4 rounded bg-white/10 flex items-center justify-center font-serif text-[10px]">
+                        <template v-if="c.mine">T</template>
+                      </div>
+                      <span v-if="c.mine" class="text-[9px] font-bold whitespace-nowrap text-white">{{ t.modal.sale.preview_you }}</span>
+                      <span v-else class="h-[5px] flex-1 rounded-[3px] bg-white/[0.18]" />
+                    </div>
                   </div>
-                  <div class="min-h-[104px] rounded-2xl border border-white/10 bg-white/[0.035] px-2 py-2.5 flex flex-col items-center justify-center text-center gap-1.5 min-w-0">
-                    <ScanSearch class="w-6 h-6 text-white" />
-                    <strong class="max-w-full text-white text-sm font-mono leading-tight break-words">{{ t.modal.sale.intent_value }}</strong>
-                    <span class="max-w-full min-h-[22px] flex items-center justify-center text-[9px] sm:text-[10px] leading-snug text-neutral-300 font-mono">{{ t.modal.sale.intent_label }}</span>
+                  <div class="flex-1 min-w-0 flex flex-col gap-[9px] pt-[3px] opacity-50">
+                    <span class="h-2 w-[55%] rounded bg-white/20" />
+                    <span class="h-1.5 w-[80%] rounded-[3px] bg-white/10" />
+                    <span class="h-[22px] w-[65%] rounded-full bg-white/[0.07] mt-1" />
+                    <span class="h-10 rounded-lg bg-white/5 mt-1.5" />
+                    <span class="h-6 rounded-lg bg-white/5" />
                   </div>
-                  <div class="animated-availability-frame min-h-[104px]" :style="{ '--availability-color': availabilityColor }">
-                    <div class="animated-availability-frame__content h-full rounded-[14px] px-2 py-2.5 flex flex-col items-center justify-center text-center gap-1.5 transition-colors duration-500" :style="availabilityStyle">
-                      <TicketCheck class="w-6 h-6" />
-                      <strong class="text-base font-mono leading-tight">{{ t.modal.sale.spots_value.replace('{count}', String(freeSlotsCount)) }}</strong>
-                      <span class="min-h-[22px] flex items-center justify-center text-[9px] sm:text-[10px] leading-snug text-neutral-300 font-mono">{{ t.modal.sale.spots_label }}</span>
+                  <div class="flex-none w-[118px] flex flex-col gap-1">
+                    <span class="h-7 rounded-lg bg-white/5" />
+                    <div
+                      v-for="c in rightRail"
+                      :key="'r' + c.n"
+                      class="h-7 box-border rounded-lg border px-[7px] flex items-center gap-1.5 transition-all"
+                      :class="railCellClass(c)"
+                    >
+                      <span class="flex-none font-mono text-[9px] font-bold" :style="{ color: c.mine ? accentColor : '#737373' }">#{{ c.n }}</span>
+                      <div class="flex-none w-4 h-4 rounded bg-white/10 flex items-center justify-center font-serif text-[10px]">
+                        <template v-if="c.mine">T</template>
+                      </div>
+                      <span v-if="c.mine" class="text-[9px] font-bold whitespace-nowrap text-white">{{ t.modal.sale.preview_you }}</span>
+                      <span v-else class="h-[5px] flex-1 rounded-[3px] bg-white/[0.18]" />
+                    </div>
+                    <span class="h-7 rounded-lg bg-white/5" />
+                    <span class="h-7 rounded-lg bg-white/5" />
+                  </div>
+                </div>
+
+                <!-- Móvil: barra inferior -->
+                <div class="sm:hidden rounded-[14px] border border-white/10 bg-[#07070a] overflow-hidden" aria-hidden="true">
+                  <div class="p-3 flex flex-col gap-2 opacity-50">
+                    <span class="h-[7px] w-[55%] rounded bg-white/20" />
+                    <span class="h-7 rounded-lg bg-white/5" />
+                  </div>
+                  <div class="border-t border-white/10 bg-[#030305]/95 p-[7px] flex gap-1.5">
+                    <div
+                      v-for="m in barCells"
+                      :key="'b' + m.n"
+                      class="min-w-0 h-[38px] box-border rounded-xl border px-2 flex items-center gap-1.5 overflow-hidden transition-all"
+                      :class="[
+                        m.mine ? (m.n === 1 ? 'border-[#FFD700] bg-[#FFD700]/[0.08] shadow-[0_0_18px_rgba(255,215,0,0.15)]' : 'border-[#00D4FF] bg-[#00D4FF]/[0.08] shadow-[0_0_18px_rgba(0,212,255,0.18)]') : 'border-white/10 bg-[#0c0c10] opacity-60',
+                        !m.mine && m.free ? 'border-dashed' : ''
+                      ]"
+                      :style="{ flex: m.mine ? 1.8 : 1 }"
+                    >
+                      <span class="flex-none font-mono text-[9px] font-bold" :style="{ color: m.n === 1 ? '#FFD700' : '#00D4FF' }">#{{ m.n }}</span>
+                      <template v-if="m.mine">
+                        <div class="flex-none w-5 h-5 rounded-md bg-white/10 flex items-center justify-center font-serif text-xs">T</div>
+                        <span class="text-[11px] font-bold whitespace-nowrap text-white">{{ t.modal.sale.preview_you }}</span>
+                      </template>
+                      <span v-else-if="m.free" class="flex-1 text-center font-mono text-[9px] text-neutral-500">{{ t.modal.sale.preview_free }}</span>
+                      <span v-else class="h-[5px] flex-1 rounded-[3px] bg-white/[0.18]" />
                     </div>
                   </div>
                 </div>
 
-                <section class="border-t border-white/10 pt-1">
-                  <h3 class="text-sm font-mono font-bold text-white mt-3 mb-1.5">{{ t.modal.sale.how_it_works_title }}</h3>
-                  <p class="text-xs sm:text-[13px] text-neutral-400 leading-[1.45]" v-html="t.modal.sale.how_it_works_paragraph_1"></p>
-                  <p class="text-xs sm:text-[13px] text-neutral-400 leading-[1.45] mt-2" v-html="t.modal.sale.how_it_works_paragraph_2"></p>
-                </section>
+                <span class="hidden sm:block text-xs font-light leading-normal text-neutral-400">{{ previewCaption }}</span>
+                <span class="sm:hidden text-xs font-light leading-normal text-neutral-400">{{ barCaption }}</span>
+              </section>
 
-                <AddAdBidControls
-                  :custom-bid="customBid"
-                  :min-price="minPrice"
-                  @update:custom-bid="customBid = $event"
-                  @decrement="decrementBid"
-                  @increment="incrementBid"
-                />
-
-                <p class="text-[10px] text-neutral-500 leading-relaxed">{{ t.modal.sale.one_time_note }}</p>
-                <p v-if="checkoutError" class="text-red-400 text-xs px-1">{{ checkoutError }}</p>
-
-                <button
-                  type="button"
-                  @click="startCheckout"
-                  :disabled="isCreatingCheckout"
-                  class="w-full group inline-flex items-center justify-center gap-2.5 bg-white text-black font-bold uppercase tracking-[0.08em] sm:tracking-[0.12em] text-[10px] sm:text-sm leading-none px-2 py-3 rounded-xl transition-all duration-300 hover:bg-neutral-100 hover:scale-[1.01] active:scale-[0.99] shadow-xl hover:shadow-[#00D4FF]/20 disabled:opacity-50 cursor-pointer"
-                >
-                  <Loader2 v-if="isCreatingCheckout" class="w-4 h-4 animate-spin" />
-                  <span class="whitespace-nowrap">
-                    {{ isCreatingCheckout ? t.modal.sale.generating_checkout : (isSlotAvailable ? t.modal.sale.occupy_cta : t.modal.sale.outbid_cta).replace('{price}', String(customBid)).replace('{slot}', String(selectedSlot)) }}
+              <!-- Elige tu puesto -->
+              <section class="flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-[11px] tracking-[0.1em] uppercase text-neutral-500">{{ t.modal.sale.choose_label }}</span>
+                  <span class="flex items-center gap-1.5 font-mono text-[11px] font-bold" :style="{ color: availabilityColor }">
+                    <span class="w-1.5 h-1.5 rounded-full animate-pulse motion-reduce:animate-none" :style="{ backgroundColor: availabilityColor }" />
+                    {{ fmt(t.modal.sale.spots_left, { count: freeSlotsCount, total: AD_SLOT_COUNT }) }}
                   </span>
-                </button>
-
-                <div class="flex justify-center -mt-1">
-                  <button type="button" @click="startAdSetupFlow(selectedSlot)" class="text-xs text-neutral-500 hover:text-neutral-300 transition-colors underline decoration-white/20 underline-offset-4 cursor-pointer">
-                    {{ t.modal.sale.already_paid }}
-                  </button>
                 </div>
 
-              </div>
-
-              <aside class="border-t lg:border-t-0 lg:border-l border-white/10 pt-3 lg:pt-0 lg:pl-5 min-w-0 flex flex-col">
-                <h3 class="text-sm font-mono font-bold text-white mb-1">{{ t.modal.sale.slot_label }}</h3>
-                <p class="text-xs sm:text-[13px] text-neutral-500 leading-relaxed mb-2">{{ t.modal.sale.slot_help }}</p>
-                <div class="h-[300px] overflow-y-auto rounded-xl border border-white/10 bg-[#08080b] p-1.5 custom-scrollbar">
+                <div class="grid grid-cols-6 sm:grid-cols-12 gap-[5px]">
                   <button
                     v-for="s in allSlotsList"
                     :key="s.position"
                     type="button"
                     @click="onSelectSlot(s.position)"
+                    :aria-label="fmt(s.isAvailable ? t.modal.sale.slot_aria_free : t.modal.sale.slot_aria_taken, { slot: s.position })"
+                    :aria-pressed="s.position === selectedSlot"
                     :class="[
-                      'w-full grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors duration-300 cursor-pointer text-[13px]',
-                      animatedSlot === s.position ? 'slot-selection-pulse' : '',
-                      s.position === selectedSlot ? 'border border-[#00D4FF]/50 bg-[#00D4FF]/10' : 'border border-transparent hover:bg-white/[0.06]'
+                      'min-w-0 h-[38px] sm:h-9 rounded-lg font-mono text-[11px] font-bold transition-all cursor-pointer flex items-center justify-center border px-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00D4FF]',
+                      s.position === selectedSlot
+                        ? (s.position === 1 ? 'border-[#FFD700] bg-[#FFD700]/20 text-[#FFD700]' : 'border-[#00D4FF] bg-[#00D4FF]/20 text-white')
+                        : (!s.isAvailable
+                          ? 'border-white/10 bg-transparent text-neutral-500 hover:text-neutral-300'
+                          : (s.position === 1
+                            ? 'border-[#FFD700] bg-[#030305] text-[#FFD700] hover:bg-[#FFD700]/10'
+                            : 'border-white bg-white text-black hover:bg-neutral-100 hover:border-neutral-100'))
                     ]"
                   >
-                    <span :class="['font-mono text-[13px] font-bold', s.position === 1 ? 'text-[#FFD700]' : 'text-neutral-300']">#{{ s.position }}</span>
-                    <span class="min-w-0">
-                      <span class="block truncate text-[13px] text-neutral-200">{{ s.isAvailable ? t.modal.sale.status_free : (s.ad?.name || t.modal.occupied) }}</span>
-                      <span class="block text-[11px] text-neutral-500">{{ s.isAvailable ? t.modal.sale.base_price : t.modal.sale.outbid_price }}</span>
-                    </span>
-                    <span :class="['font-mono text-xs shrink-0', s.isAvailable ? 'text-emerald-400' : 'text-amber-300']">${{ s.isAvailable ? s.currentPrice : s.nextPrice }}</span>
+                    {{ s.position }}
                   </button>
                 </div>
-                <div :class="['mt-2 rounded-xl border border-white/10 bg-white/[0.035] px-3 py-2 text-[13px] font-mono transition-all duration-300', animatedSlot === selectedSlot ? 'slot-selection-pulse' : '']">
-                  <strong class="block text-white">{{ t.modal.setup.slot_prefix.replace('{slot}', String(selectedSlot)) }}</strong>
-                  <span class="text-emerald-400">{{ isSlotAvailable ? t.modal.sale.status_free : t.modal.sale.status_auction }} · ${{ minPrice }} USD</span>
-                </div>
-              </aside>
-            </div>
 
+                <span
+                  class="text-xs font-light leading-normal"
+                  :class="isFirstSelected && isSlotAvailable ? 'text-[#FFD700]' : 'text-neutral-300'"
+                >
+                  {{ saleNote }}
+                </span>
+              </section>
+
+              <AddAdBidControls
+                :custom-bid="customBid"
+                :min-price="minPrice"
+                @update:custom-bid="customBid = $event"
+                @decrement="decrementBid"
+                @increment="incrementBid"
+              />
+
+            </div>
           </template>
 
           <!-- SETUP MODE -->
@@ -339,6 +446,25 @@ watch(minPrice, (newMin) => {
             />
           </template>
 
+        </div>
+
+        <!-- Sticky footer CTA (always visible, like a cart checkout bar) -->
+        <div v-if="mode === 'sale'" class="shrink-0 px-5 sm:px-[34px] pt-3 pb-4 sm:pb-5 flex flex-col gap-2 border-t border-white/10 bg-[#0c0c10]">
+        <p v-if="checkoutError" class="text-red-400 text-xs px-1">{{ checkoutError }}</p>
+
+        <!-- Primary CTA -->
+        <button
+          type="button"
+          @click="onCheckoutClick"
+          :disabled="isCreatingCheckout"
+          class="w-full group inline-flex items-center justify-center gap-2.5 bg-white text-black font-bold uppercase tracking-[0.1em] sm:tracking-[0.16em] text-[13px] sm:text-sm px-2.5 py-[18px] rounded-2xl transition-all duration-300 hover:bg-[#f2f2f2] hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00D4FF]"
+        >
+          <Loader2 v-if="isCreatingCheckout" class="w-4 h-4 animate-spin" />
+          <span class="whitespace-nowrap">
+            {{ isCreatingCheckout ? t.modal.sale.generating_checkout : (isSlotAvailable ? t.modal.sale.occupy_cta : t.modal.sale.outbid_cta).replace('{price}', String(customBid)).replace('{slot}', String(selectedSlot)) }}
+          </span>
+        </button>
+        <p class="text-center font-mono text-[11px] text-neutral-500">{{ t.modal.sale.trust_line }}</p>
         </div>
       </div>
     </div>
@@ -406,14 +532,24 @@ watch(minPrice, (newMin) => {
   }
 }
 
-@media (min-width: 1024px) {
-  .ad-modal-shell {
-    min-height: min(800px, calc(100dvh - 2rem));
-  }
-}
-
 .slot-selection-pulse {
   animation: slot-selection-pulse 360ms ease-out;
+}
+
+.facto-effect {
+  background: linear-gradient(120deg, rgba(255,255,255,0) 30%, rgba(255,255,255,0.85) 50%, rgba(255,255,255,0) 70%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: rgba(0, 212, 255, 0.35);
+  filter: drop-shadow(0 0 15px rgba(0, 212, 255, 0.4));
+  animation: facto-shine 12s ease-in-out infinite;
+  display: inline-block;
+}
+
+@keyframes facto-shine {
+  0% { background-position: -100% 0; }
+  100% { background-position: 100% 0; }
 }
 
 @keyframes slot-selection-pulse {

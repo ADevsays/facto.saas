@@ -1,6 +1,24 @@
 import { ref, computed, watch } from 'vue'
 import type { Ref } from 'vue'
 import type { AdSlot } from '../types'
+import { AD_SLOT_COUNT, getAdSlotBasePrice, getAdSlotMinBid, validateAdBid } from '../const/slots'
+import { useAdAnalytics } from './useAdAnalytics'
+import { useLanguage } from '~/composables/useLanguage'
+import es from '../locales/es.json'
+import en from '../locales/en.json'
+
+/** Maps a checkout error (server `data.code` or client validation code) to a localized message. */
+export function formatAdCheckoutError(
+  messages: Record<string, string>,
+  code: string | undefined,
+  vars: { slot?: number, min?: number, price?: number }
+): string {
+  const template = (code && messages[code]) || messages.generic || ''
+  return template
+    .replace('{slot}', String(vars.slot ?? ''))
+    .replace('{min}', String(vars.min ?? ''))
+    .replace('{price}', String(vars.price ?? ''))
+}
 
 export function useAdCheckout(options: {
   selectedSlot: Ref<number>
@@ -10,9 +28,10 @@ export function useAdCheckout(options: {
   onCheckoutSuccess?: () => void
 }) {
   const { selectedSlot, targetPrice, targetAdName, slots, onCheckoutSuccess } = options
-  const { $posthog } = useNuxtApp()
+  const analytics = useAdAnalytics()
+  const { t } = useLanguage({ es, en })
 
-  const customBid = ref(selectedSlot.value === 1 ? 10 : 1)
+  const customBid = ref(getAdSlotBasePrice(selectedSlot.value))
   const isCreatingCheckout = ref(false)
   const checkoutError = ref('')
 
@@ -25,9 +44,9 @@ export function useAdCheckout(options: {
       ad: any
     }> = []
 
-    for (let i = 1; i <= 20; i++) {
+    for (let i = 1; i <= AD_SLOT_COUNT; i++) {
       const existing = slots.value?.find(s => s.position === i)
-      const base = i === 1 ? 10 : 1
+      const base = getAdSlotBasePrice(i)
       if (existing) {
         result.push(existing)
       } else {
@@ -51,15 +70,13 @@ export function useAdCheckout(options: {
 
   const minPrice = computed(() => {
     if (currentSlotData.value) {
-      const slotMin = currentSlotData.value.isAvailable
-        ? currentSlotData.value.currentPrice
-        : currentSlotData.value.nextPrice
+      const slotMin = getAdSlotMinBid(selectedSlot.value, currentSlotData.value)
       if (targetPrice.value !== null && targetPrice.value !== undefined) {
         return Math.max(slotMin, targetPrice.value)
       }
       return slotMin
     }
-    return targetPrice.value || (selectedSlot.value === 1 ? 10 : 1)
+    return targetPrice.value || getAdSlotBasePrice(selectedSlot.value)
   })
 
   const isSlotAvailable = computed(() => {
@@ -72,7 +89,7 @@ export function useAdCheckout(options: {
     targetPrice.value = null
     targetAdName.value = null
     const target = slots.value?.find(s => s.position === position)
-    const base = target ? (target.isAvailable ? target.currentPrice : target.nextPrice) : (position === 1 ? 10 : 1)
+    const base = getAdSlotMinBid(position, target)
     customBid.value = base
   }
 
@@ -88,7 +105,7 @@ export function useAdCheckout(options: {
 
   function syncBidWithMin() {
     const target = slots.value?.find(s => s.position === selectedSlot.value)
-    const base = target ? (target.isAvailable ? target.currentPrice : target.nextPrice) : (targetPrice.value || (selectedSlot.value === 1 ? 10 : 1))
+    const base = target ? getAdSlotMinBid(selectedSlot.value, target) : (targetPrice.value || getAdSlotBasePrice(selectedSlot.value))
     customBid.value = Math.max(base, minPrice.value)
   }
 
@@ -101,6 +118,13 @@ export function useAdCheckout(options: {
     checkoutError.value = ''
     if (customBid.value < minPrice.value) {
       customBid.value = minPrice.value
+    }
+    const messages = t.value.modal.sale.checkout_errors as Record<string, string>
+    const check = validateAdBid(selectedSlot.value, customBid.value, currentSlotData.value)
+    if (!check.ok) {
+      checkoutError.value = formatAdCheckoutError(messages, check.code, { slot: check.position, min: check.minPrice, price: customBid.value })
+      isCreatingCheckout.value = false
+      return
     }
 
     try {
@@ -117,16 +141,22 @@ export function useAdCheckout(options: {
           window.open(res.checkoutUrl, '_blank')
         }
         isCreatingCheckout.value = false
-        $posthog?.capture('ad_checkout_started', {
-          slot_position: selectedSlot.value,
-          bid_amount: customBid.value
-        })
+        analytics.trackCheckoutStarted({ slotPosition: selectedSlot.value, bidAmount: customBid.value })
         if (onCheckoutSuccess) onCheckoutSuccess()
       } else {
         throw new Error('No se pudo generar la URL de pago')
       }
     } catch (err: any) {
-      checkoutError.value = err.data?.statusMessage || err.message || 'Error al iniciar el pago con Whop.'
+      analytics.trackCheckoutFailed({
+        slotPosition: selectedSlot.value,
+        reason: String(err?.statusCode ?? err?.data?.statusCode ?? 'unknown')
+      })
+      const data = err?.data?.data ?? err?.data ?? {}
+      checkoutError.value = formatAdCheckoutError(messages, data.code, {
+        slot: data.slot ?? selectedSlot.value,
+        min: data.minPrice ?? minPrice.value,
+        price: data.price ?? customBid.value
+      })
       isCreatingCheckout.value = false
     }
   }

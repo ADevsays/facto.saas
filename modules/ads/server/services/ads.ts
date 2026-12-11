@@ -1,14 +1,34 @@
 import { supabase } from '~/server/lib/supabase'
 import type { Ad, AdSlot } from '../../types'
 import { sendOutbidNotification } from './adEmail'
+import { AD_SLOT_COUNT, getAdSlotBasePrice, getAdSlotMinBid, getAdSlotNextPrice } from '../../const/slots'
 
 let lastActiveAdsWarningAt = 0
+let lastKnownActiveAds: Ad[] | null = null
 
 function warnActiveAdsUnavailable(reason: string) {
   const now = Date.now()
   if (now - lastActiveAdsWarningAt < 60_000) return
   lastActiveAdsWarningAt = now
   console.warn('[AdsService] Active ads unavailable:', reason)
+}
+
+/** Quita cualquier bloque <!--meta...--> (con o sin cierre) de un texto: nunca debe controlar puesto, precio ni correo. */
+export function stripMetaTags(text: string): string {
+  return String(text || '')
+    .replace(/<!--\s*meta[\s\S]*?-->/gi, '')
+    .replace(/<!--\s*meta[\s\S]*$/i, '')
+    .trim()
+}
+
+/** La puja no cubre el mínimo actual del puesto (alguien pujó más mientras tanto). */
+export class AdSlotBelowMinBidError extends Error {
+  minBid: number
+  constructor(minBid: number) {
+    super(`El puesto acaba de recibir una puja más alta. El mínimo actual es $${minBid}.`)
+    this.name = 'AdSlotBelowMinBidError'
+    this.minBid = minBid
+  }
 }
 
 function parseAdRecord(raw: any): Ad {
@@ -28,24 +48,25 @@ function parseAdRecord(raw: any): Ad {
     is_affiliate: raw.is_affiliate
   }
 
-  // If position is not directly on the DB column, parse from encoded metadata in description
+  // Solo filas legacy sin columna position: el bloque meta de la descripción es la única fuente.
+  // Las filas con columnas nativas ignoran cualquier meta incrustado.
   if (ad.position === undefined || ad.position === null) {
-    const metaMatch = ad.description?.match(/<!--meta:(\{.*?\})-->/)
+    const metaMatch = ad.description?.match(/<!--meta:(\{[\s\S]*?\})-->/)
     if (metaMatch) {
       try {
         const meta = JSON.parse(metaMatch[1])
-        if (meta.position !== undefined) ad.position = Number(meta.position)
-        if (meta.price !== undefined) ad.price = Number(meta.price)
-        if (meta.email !== undefined) ad.email = meta.email
+        const pos = Number(meta.position)
+        if (Number.isInteger(pos) && pos >= 1 && pos <= AD_SLOT_COUNT) ad.position = pos
+        const price = Number(meta.price)
+        if (Number.isFinite(price) && price > 0) ad.price = price
+        if (typeof meta.email === 'string') ad.email = meta.email
         if (meta.is_affiliate !== undefined) ad.is_affiliate = meta.is_affiliate
       } catch (_) {}
     }
   }
 
-  // Strip metadata tag from public description
-  if (ad.description) {
-    ad.description = ad.description.replace(/<!--meta:\{.*?\}-->/, '').trim()
-  }
+  // Quita todo bloque meta de la descripción pública
+  ad.description = stripMetaTags(ad.description)
 
   return ad
 }
@@ -53,7 +74,7 @@ function parseAdRecord(raw: any): Ad {
 export const adsService = {
   async getActiveAds(): Promise<Ad[]> {
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 1200)
+    const timeout = setTimeout(() => controller.abort(), 3500)
 
     try {
       const { data, error } = await supabase
@@ -65,15 +86,16 @@ export const adsService = {
 
       if (error) {
         warnActiveAdsUnavailable(error.code || 'request_failed')
-        return []
+        return lastKnownActiveAds ?? []
       }
 
-      const list = (data || []).map(parseAdRecord)
-      return list.sort((a, b) => (a.position || 99) - (b.position || 99))
+      const list = (data || []).map(parseAdRecord).sort((a, b) => (a.position || 99) - (b.position || 99))
+      lastKnownActiveAds = list
+      return list
     } catch (err) {
       const reason = err instanceof Error && err.name === 'AbortError' ? 'timeout' : 'request_failed'
       warnActiveAdsUnavailable(reason)
-      return []
+      return lastKnownActiveAds ?? []
     } finally {
       clearTimeout(timeout)
     }
@@ -85,22 +107,22 @@ export const adsService = {
 
     for (const ad of activeAds) {
       const pos = Number(ad.position)
-      if (pos >= 1 && pos <= 20) {
+      if (pos >= 1 && pos <= AD_SLOT_COUNT) {
         adsByPosition.set(pos, ad)
       }
     }
 
     const slots: AdSlot[] = []
-    for (let pos = 1; pos <= 20; pos++) {
+    for (let pos = 1; pos <= AD_SLOT_COUNT; pos++) {
       const ad = adsByPosition.get(pos) || null
-      const basePrice = pos === 1 ? 10 : 1
+      const basePrice = getAdSlotBasePrice(pos)
       if (ad) {
         const currentPrice = Number(ad.price) > 0 ? Number(ad.price) : basePrice
         slots.push({
           position: pos,
           ad,
           currentPrice,
-          nextPrice: Math.max(currentPrice + 1, basePrice + 1),
+          nextPrice: getAdSlotNextPrice(pos, currentPrice),
           isAvailable: false
         })
       } else {
@@ -117,11 +139,13 @@ export const adsService = {
     return slots
   },
 
-  async deactivateAdByMembershipId(membershipId: string) {
+  async deactivateAdByMembershipId(membershipIds: string | string[]) {
+    const ids = (Array.isArray(membershipIds) ? membershipIds : [membershipIds]).filter(Boolean)
+    if (ids.length === 0) return { data: null, error: null }
     return supabase
       .from('ads')
       .update({ is_active: false })
-      .eq('whop_membership_id', membershipId)
+      .in('whop_membership_id', ids)
   },
 
   async claimSlot(adData: {
@@ -135,32 +159,55 @@ export const adsService = {
     user_id?: string
     whop_membership_id?: string
     is_affiliate?: boolean
+    /** Si es true, rechaza con AdSlotBelowMinBidError cuando el precio no cubre el mínimo del puesto ocupado. */
+    enforceMinBid?: boolean
   }): Promise<Ad> {
-    const slotNumber = Math.max(1, Math.min(20, Math.floor(adData.position)))
+    const slotNumber = Math.max(1, Math.min(AD_SLOT_COUNT, Math.floor(adData.position)))
 
-    // 1. Deactivate previous ad on this slot and notify if applicable
-    try {
-      const activeAds = await this.getActiveAds()
-      const prevAds = activeAds.filter(a => a.position === slotNumber)
+    // 1. Solo se desplaza el anuncio vigente si la puja cubre el mínimo actual del puesto
+    const activeAds = await this.getActiveAds()
+    const prevAds = activeAds.filter(a => a.position === slotNumber)
+    if (adData.enforceMinBid && prevAds.length > 0) {
+      const minBid = getAdSlotMinBid(slotNumber, { isAvailable: false, currentPrice: Number(prevAds[0].price) || 0 })
+      if (adData.price < minBid) throw new AdSlotBelowMinBidError(minBid)
+    }
 
-      for (const prevAd of prevAds) {
-        await supabase
-          .from('ads')
-          .update({ is_active: false })
-          .eq('id', prevAd.id)
-
-        if (prevAd.email) {
-          sendOutbidNotification({
-            to: prevAd.email,
-            slot: slotNumber,
-            oldPrice: prevAd.price || 1,
-            newPrice: adData.price,
-            adName: prevAd.name || 'tu anuncio'
-          }).catch(e => console.error('[AdsService] Outbid notification error:', e))
-        }
+    // 1b. Desactivar el anuncio vigente SOLO si sigue activo (UPDATE condicional): si otra compra
+    // lo desplazó a la vez, esta pierde la carrera y no se crean dos anuncios en el mismo puesto.
+    const displaced: Ad[] = []
+    for (const prevAd of prevAds) {
+      const { data: changed, error: deactivateErr } = await supabase
+        .from('ads')
+        .update({ is_active: false })
+        .eq('id', prevAd.id)
+        .eq('is_active', true)
+        .select('id')
+      if (deactivateErr) throw new Error('Error desplazando el anuncio vigente: ' + deactivateErr.message)
+      if (!changed || changed.length === 0) {
+        if (adData.enforceMinBid) throw new AdSlotBelowMinBidError(getAdSlotMinBid(slotNumber, { isAvailable: false, currentPrice: Number(prevAd.price) || 0 }))
+        continue
       }
-    } catch (checkErr) {
-      console.warn('[AdsService] Non-fatal check error:', checkErr)
+      displaced.push(prevAd)
+    }
+
+    // Si la inserción falla, se reactiva lo desplazado: nadie pierde su puesto sin que otro lo ocupe.
+    const restoreDisplaced = async () => {
+      for (const prevAd of displaced) {
+        await supabase.from('ads').update({ is_active: true }).eq('id', prevAd.id)
+      }
+    }
+    // El aviso de "te superaron" sale solo después de crear el anuncio nuevo.
+    const notifyDisplaced = () => {
+      for (const prevAd of displaced) {
+        if (!prevAd.email) continue
+        sendOutbidNotification({
+          to: prevAd.email,
+          slot: slotNumber,
+          oldPrice: prevAd.price || 1,
+          newPrice: adData.price,
+          adName: prevAd.name || 'tu anuncio'
+        }).catch(e => console.error('[AdsService] Outbid notification error:', e))
+      }
     }
 
     // 2. Format description with embedded metadata tag for backward compatibility
@@ -171,7 +218,7 @@ export const adsService = {
       is_affiliate: !!adData.is_affiliate
     })}-->`
 
-    const cleanDescription = (adData.description || '').trim()
+    const cleanDescription = stripMetaTags(adData.description || '')
     const descriptionWithMeta = cleanDescription ? `${cleanDescription} ${metaTag}` : metaTag
 
     // 3. Try to insert new ad with native columns first
@@ -216,12 +263,22 @@ export const adsService = {
           .select()
           .single()
 
-        if (fallbackError) throw new Error('Error creating ad: ' + fallbackError.message)
+        if (fallbackError) {
+          await restoreDisplaced()
+          throw new Error('Error creating ad: ' + fallbackError.message)
+        }
+        notifyDisplaced()
         return parseAdRecord(fallbackData)
+      }
+      await restoreDisplaced()
+      // 23505: el índice único de puesto activo frenó una compra simultánea
+      if ((error as any).code === '23505') {
+        throw new AdSlotBelowMinBidError(getAdSlotMinBid(slotNumber, { isAvailable: false, currentPrice: adData.price }))
       }
       throw new Error('Error creating ad: ' + error.message)
     }
 
+    notifyDisplaced()
     return parseAdRecord(data)
   },
 

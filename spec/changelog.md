@@ -1,5 +1,75 @@
 # Changelog
 
+## Hunt: activación en un solo flujo desde el dashboard
+- `HuntSettingsCard` ya no tiene paso de "activar", cola de subida ni botones de guardar por separado, y **no guarda nada mientras escribes o arrastras**: todo (frase, descripción, imágenes nuevas/borradas y orden) es local hasta pulsar «Guardar cambios» (en la tarjeta o arriba) o «Publicar», que guarda y publica en un solo clic. Si la descripción no puede guardarse (migración pendiente), frase e imágenes se guardan igualmente. Un guardado pedido durante otro en curso se repite al terminar.
+- «Mira más startups»: la tarjeta lateral muestra 10 (las 24 siguientes en el ranking de Hunt, barajadas con semilla startup+día) y el pie de la ficha vuelve a mostrar 3 distintas de esas 10. Una sola petición a `/api/hunt/next` (60 filas, igual para todos, caché de CDN 10 min + memoria 5 min + sesión del navegador 10 min); el azar se calcula en el navegador, sin coste de servidor por visita.
+- "Guardar cambios" del dashboard ahora también guarda Hunt (`save()` expuesto por la tarjeta). "Publicar en Hunt" guarda todo lo pendiente y publica en un paso, y muestra qué falta (startup publicada, frase de 10 a 140 caracteres, al menos 1 screenshot) en lugar de un botón deshabilitado sin explicación.
+- La entrada de Hunt se crea sola con el primer texto o imagen. Las miniaturas ocupan una cuadrícula (todas visibles) en vez de un carrusel horizontal.
+- `PATCH /api/hunt/entries/[id]` acepta frase y descripción juntas; reenviar la misma frase en una entrada publicada ya no devuelve 409.
+- Correcciones tras una prueba E2E con Playwright (4 escenarios): el autoguardado de texto y la cola de subida ya no se bloquean tras un guardado vacío o un archivo inválido; aviso `beforeunload` con cambios pendientes; los archivos de imagen corruptos devuelven 422 en vez de 500; `countLinks` cuenta cada enlace una vez (dos enlaces con `https://` ya se aceptan); el perfil público detecta la sesión de fundador; el visor de capturas se renderiza en `body` (no lo tapan los raíles); no hay botón Responder en el nivel 8; controles de miniatura táctiles (36 px, visibles sin hover); la tarjeta degrada sin la migración (`hunt_migration_pending`).
+
+## Hunt: descripción detallada, cuentas para opinar y ficha reordenada
+- Nuevo campo `long_description` (texto plano, hasta 2000 caracteres) que el autor escribe en `/hunt/submit` y en `HuntSettingsCard`. En la ficha se muestra bajo la trayectoria financiera junto al carrusel de capturas, a todo el ancho y con altura reservada; si no hay ninguno de los dos, el bloque no aparece.
+- Calificar y comentar ahora requieren cuenta (correo verificado con OTP, vinculada al fundador cuando el correo coincide); votar sigue sin cuenta. Una cuenta tiene una sola calificación por startup y las estrellas se envían, opcionales, junto con el comentario.
+- Los comentarios pasan a una sección sin contador, con el promedio de estrellas arriba, un compositor de ancho completo, paginación de 20 en 20 raíces y el hilo del fundador: si el fundador verificado comenta primero, las demás opiniones se publican como respuestas suyas.
+- La ficha sigue este orden: cabecera, acciones, métricas, descripción y capturas, repositorio, comentarios, fundador, resto del perfil y FAQ (con "ver más").
+- "Mira más startups" sale del pie y pasa a la columna derecha, bajo el último anuncio, con las 3 startups siguientes del ranking de Hunt.
+- Migración idempotente `modules/hunt/server/db/migrations/20261120_hunt_accounts_long_description.sql` (pendiente de aplicar en Supabase) y nuevas pruebas en `modules/hunt/tests/profile-v2.test.ts`.
+
+## Semana de lanzamientos y anuncios en la columna derecha
+- Nueva página `/hunt/week` con los lanzamientos de cada semana (lunes a domingo, hora de Bogotá), selector de las últimas 7 semanas y tarjetas de Hunt.
+- El contador semanal de la columna derecha enlaza a `/hunt/week`.
+- Hay 12 posiciones de anuncio: 10 en el riel izquierdo y 2 en la columna derecha, debajo de "Ganadores anteriores" y de "Canal oficial".
+- El anuncio 1 pasa al espacio horizontal de `/hunt` y sus subrutas, y el 12 ocupa el primer hueco del riel izquierdo.
+- La cabecera de cupos muestra el total real (`x/12`) en lugar de un 10 escrito a mano, y el anuncio 1 en `/hunt` usa la misma tarjeta que las startups.
+- Todos los anuncios, comprados o no, usan borde punteado.
+
+## Categorías populares en el riel derecho
+- Se añadió la tarjeta "Categorías populares" al riel derecho, con pills que enlazan a `/saas/categoria/[slug]` ordenadas por las visitas acumuladas de las startups publicadas de cada categoría.
+- Nuevo endpoint `GET /api/categories/popular` con caché de 15 minutos y agregación testeada en `modules/ranking/tests/popular-categories.test.ts`.
+
+## Ajustes del selector de proveedores
+- El selector y cada opción del menú ahora usan la altura estándar del formulario y muestran logos de 32 px.
+- Se optimizaron los logos proporcionados de RevenueCat, Polar, Paddle y Dodo a WebP de 256 × 256.
+- Se habilitó Dodo con consulta paginada de pagos, devoluciones y suscripciones usando API key con permisos de lectura.
+- Se eliminó Wompi del código, las opciones, los metadatos, el sitemap y la documentación.
+- Se suavizó la explicación de las credenciales de ePayco sin ocultar que no publica un perfil separado de solo lectura.
+
+## Integración de ePayco
+- Se añadió ePayco como proveedor de Colombia para consultar y paginar el historial de transacciones.
+- El conector cifra y valida `PUBLIC_KEY` + `PRIVATE_KEY`, suma solo transacciones aceptadas y no infiere MRR desde cobros.
+- La pantalla avisa que ePayco no documenta las llaves como solo lectura y que la API también contempla crear/reversar pagos; Facto solo usa rutas de consulta.
+- Se agregó el icono oficial optimizado como WebP y se incorporó ePayco al catálogo de `payment_providers`.
+
+## Rediseño visual de Facto Hunt
+- Se actualizó `/hunt` con cabecera editorial, fecha localizada del ranking y una composición de lista con rail contextual responsive.
+- Las tarjetas ahora usan superficies oscuras compactas, y el rail presenta los productos con mejor puntuación del período, el espacio publicitario y el acceso a publicar.
+- Se añadieron las cadenas del diseño en español e inglés; el contenido contextual se genera desde los datos de la lista activa.
+
+## Cierre, Validación y Activación de Facto Hunt
+- Se configuraron los secretos HMAC independientes (`HUNT_IDENTITY_SECRET` y `HUNT_IP_HASH_SECRET`) de 32 bytes y se activó `HUNT_ENABLED=true` en el entorno de ejecución.
+- Se corrigió la ambigüedad de `rating_count` en la función PL/pgSQL `hunt_set_rating` (`UPDATE hunt_entries AS he ...`) y el uso de `CREATE OR REPLACE FUNCTION` en `hunt_create_comment` dentro de `modules/hunt/server/db/schema.sql`, aplicando la actualización sobre Supabase `FactoSaas Recap`.
+- Se corrigió la importación de `supabase` en `modules/hunt/server/api/hunt/entries/[id]/publish.post.ts` para usar el alias `~/server/lib/supabase` durante el empaquetado de producción de Nitro.
+- Se añadió la suite de pruebas automatizadas `modules/hunt/tests/hunt.test.ts` y se ejecutó el smoke test integral contra Supabase Storage (`saas_logos` bajo `hunt/`) y las funciones RPC transaccionales (subida/lectura/listado/eliminación de AVIF/WebP/thumbnail, publicación, votos, ratings y árbol de comentarios con tombstones).
+- Se documentó la feature implementada en `spec/spec.md` y se marcó `spec/product-hunt-proto.md` como `IMPLEMENTED`.
+
+## Integración de screenshots de Hunt con Supabase Storage
+- Se reemplazó S3 y AWS SDK por el bucket público Supabase Storage `saas_logos`, bajo el prefijo `hunt/`; no hace falta crear otro bucket.
+- El navegador ahora envía el multipart a Nitro. El servidor valida bytes y MIME, optimiza con `sharp`, almacena AVIF/WebP/thumbnail y actualiza los registros de media; las lecturas y eliminaciones usan `supabase.storage` con la service key solo en servidor.
+- Se retiraron las variables y dependencias AWS, y se documentó el flujo actualizado en el proto y el README de Hunt.
+- En `FactoSaas Recap` se aplicaron `facto_hunt_initial_schema`, `facto_hunt_foreign_key_indexes` y `hunt_storage_upload_reference`; se confirmó `saas_logos` público y la columna `upload_reference` en `hunt_media_uploads`.
+- La migración inicial requirió renombrar la columna de retorno `position` de la función de voto a `entry_position`; se actualizó el mapeo de la API y luego se aplicó correctamente.
+- Hunt permanece desactivado. Falta configurar los dos secretos HMAC de producción y ejecutar build, pruebas y smoke test antes de habilitarlo.
+
+## Ajustes visuales de inicio, catálogo, anuncios y ranking
+- Se ajustó el bloque “Icon Facto” en `lg` a ícono de `4.5rem` y texto de `3.5rem`; “El ranking…” quedó ligeramente mayor (`2rem` en `md` y `2.125rem` en `lg`). Se compactaron los espacios superiores del encabezado, input y sección de recientes.
+- Se creó el token global `surface.home-card` (`rgba(255, 255, 255, 0.108)`) y se aplicó a tarjetas de inicio, input MRR, tarjetas de anuncios, tarjetas `/saas` y controles de categoría, país y orden. El token se documentó también en `spec.md`.
+- Se elevó el resplandor de color en reposo de las tarjetas destacadas del inicio; se reforzó el contraste base de las tarjetas `/saas`, sus descripciones, etiquetas y el estado hover.
+- Se actualizaron las tarjetas de anuncios: borde sólido de 3 px, fondo global y eliminación del marco oscuro interior de los logos.
+- El botón del input MRR en español ahora dice “Agregar Startup” con texto de 11 px y 5 px más de separación superior respecto al párrafo introductorio.
+- El ranking ahora muestra la foto del founder cuando está disponible, con alineación uniforme en la columna; revenue aparece en negrita, con cifras completas y mayor contraste. El encabezado cambió a “REVENUE (USD)” en ambos idiomas.
+- Se aumentó el contraste de títulos y etiquetas del ranking. El campo de crecimiento queda pendiente hasta disponer de los datos necesarios.
+
 ## Integración de analítica con PostHog
 - Se añadió el cliente PostHog para Nuxt, configurado mediante variables públicas de entorno y sin exponer secretos en el repositorio.
 - Las sesiones de founders se identifican con su ID estable y se reinician al cerrar sesión o cambiar de cuenta.

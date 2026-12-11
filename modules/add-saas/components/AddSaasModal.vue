@@ -12,16 +12,21 @@ import AddSaasFooter from './AddSaasFooter.vue'
 
 import es from '../locales/es.json'
 import en from '../locales/en.json'
+import huntEs from '~/modules/hunt/locales/es.json'
+import huntEn from '~/modules/hunt/locales/en.json'
 
 const { t } = useLanguage({ es, en })
+const { t: huntT } = useLanguage({ es: huntEs, en: huntEn })
 
-const { isOpen, close, editMode, fromClaimModal } = useAddSaasModal()
+const { isOpen, close, editMode, fromClaimModal, source } = useAddSaasModal()
 const showClaimModal = useState('claim-founder-modal-open', () => false)
 
 const { 
   provider, 
   apiKey, 
   detectedMrr, 
+  huntTagline,
+  huntLongDescription,
   form, 
   loading, 
   success, 
@@ -59,7 +64,7 @@ function handleGoBack() {
 <template>
   <!-- ═══ SUCCESS OVERLAY (independent from modal) ═══ -->
   <Transition name="backdrop">
-    <div v-if="success" class="fixed inset-0 z-[90] bg-black/80 backdrop-blur-md" @click="dismissSuccess" />
+    <div v-if="success" class="fixed inset-0 z-[90] bg-black/50 backdrop-blur-md" @click="dismissSuccess" />
   </Transition>
   <Transition name="fade">
     <div v-if="success" class="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 pointer-events-none">
@@ -75,7 +80,7 @@ function handleGoBack() {
 
   <!-- ═══ FORM MODAL ═══ -->
   <Transition name="backdrop">
-    <div v-if="isOpen" class="fixed inset-0 z-[90] bg-black/80 backdrop-blur-md" @click="close" />
+    <div v-if="isOpen" class="fixed inset-0 z-[90] bg-black/50 backdrop-blur-md" @click="close" />
   </Transition>
   <Transition name="fade">
     <div v-if="isOpen" class="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 pointer-events-none">
@@ -106,6 +111,16 @@ function handleGoBack() {
           />
 
           <AddSaasFormFields :form="form" />
+          <label v-if="source === 'hunt'" class="block space-y-2">
+            <span class="text-xs font-medium text-neutral-300">{{ huntT?.tagline_label }}</span>
+            <textarea v-model="huntTagline" minlength="10" maxlength="140" rows="3" required :placeholder="huntT?.tagline_placeholder" class="w-full resize-none rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-cyan-200/50" />
+            <span class="block text-right text-[10px] text-neutral-500">{{ huntTagline.length }}/140</span>
+          </label>
+          <label v-if="source === 'hunt'" class="block space-y-2">
+            <span class="text-xs font-medium text-neutral-300">{{ huntT?.long_description_label }}</span>
+            <textarea v-model="huntLongDescription" maxlength="2000" rows="6" :placeholder="huntT?.long_description_placeholder" class="w-full resize-y rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-cyan-200/50" />
+            <span class="block text-right text-[10px] text-neutral-500">{{ huntLongDescription.length }}/2000</span>
+          </label>
         </div>
 
         <AddSaasFooter :loading="loading" :on-submit="onSubmit" :is-update="!!form.id" :error="error" />

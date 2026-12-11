@@ -18,7 +18,7 @@ const ranges: TimeRange[] = ['all', '90d', '30d']
 </script>
 
 <template>
-  <div class="flex items-center gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/5 self-start sm:self-auto">
+  <div class="flex items-center gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/5 shrink-0">
     <button
       v-for="r in ranges"
       :key="r"

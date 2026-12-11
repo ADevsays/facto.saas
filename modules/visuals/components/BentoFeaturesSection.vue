@@ -12,7 +12,13 @@ import en from '../locales/en.json'
 const { t } = useLanguage({ es, en })
 const localePath = useLocalePath()
 
-const props = defineProps<{
+// `part` permite que la ficha de Hunt intercale estas piezas con otras secciones (repositorio, comentarios,
+// fundador, resto, FAQ). Sin `part` ('all') el orden original se mantiene intacto.
+type BentoPart = 'all' | 'cards' | 'github' | 'founder' | 'faq'
+const FAQ_PAGE_SIZE = 5
+
+const props = withDefaults(defineProps<{
+  part?: BentoPart
   saas: {
     founderId?: string | null
     founderName?: string | null
@@ -26,9 +32,18 @@ const props = defineProps<{
     faq?: { question: string; answer: string }[]
     githubRepo?: string | null
   }
-}>()
+}>(), { part: 'all' })
 
 const openFaqIndex = ref<number | null>(null)
+const faqExpanded = ref(false)
+const faqItems = computed(() => props.saas.faq || [])
+const visibleFaq = computed(() => faqExpanded.value ? faqItems.value : faqItems.value.slice(0, FAQ_PAGE_SIZE))
+const showCards = computed(() => props.part === 'all' || props.part === 'cards')
+const showGithubInGrid = computed(() => props.part === 'all')
+const showGithubAlone = computed(() => props.part === 'github' && !!props.saas.githubRepo)
+const showFounder = computed(() => props.part === 'all' || props.part === 'founder')
+const showFaq = computed(() => props.part === 'all' || props.part === 'faq')
+const githubCardClass = 'p-6 md:p-8 rounded-3xl border border-white/10 bg-surface-elevated hover:bg-surface-elevated-hover hover:border-white/20 transition-all duration-300 shadow-lg'
 
 function toggleFaq(idx: number) {
   openFaqIndex.value = openFaqIndex.value === idx ? null : idx
@@ -40,9 +55,16 @@ const hasBentoCards = computed(() => {
     props.saas.problemSolved ||
     (props.saas.techStack && props.saas.techStack.length > 0) ||
     (props.saas.acquisitionChannels && props.saas.acquisitionChannels.length > 0) ||
-    props.saas.githubRepo
+    (showGithubInGrid.value && props.saas.githubRepo)
   )
 })
+
+// Evita un contenedor vacío (y su margen) cuando la pieza pedida no tiene contenido.
+const hasAnyContent = computed(() => props.part === 'all'
+  || (props.part === 'cards' && hasBentoCards.value)
+  || showGithubAlone.value
+  || (props.part === 'founder' && !!(props.saas.founderBio || props.saas.founderName))
+  || (props.part === 'faq' && faqItems.value.length > 0))
 
 const route = useRoute()
 
@@ -56,10 +78,17 @@ const founderLink = computed(() => {
 </script>
 
 <template>
-  <div class="w-full max-w-5xl mx-auto mt-12 flex flex-col gap-12">
-    
+  <div v-if="hasAnyContent" class="w-full max-w-5xl mx-auto mt-12 flex flex-col gap-12">
+
+    <!-- Repositorio de GitHub suelto (ficha de Hunt) -->
+    <section v-if="showGithubAlone" class="w-full">
+      <div :class="githubCardClass">
+        <BentoGithubHeatmap :repo="saas.githubRepo!" />
+      </div>
+    </section>
+
     <!-- Symmetrical Bento Grid -->
-    <section v-if="hasBentoCards" class="w-full">
+    <section v-if="showCards && hasBentoCards" class="w-full">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
         
         <!-- Card 1: Propuesta de Valor -->
@@ -126,8 +155,8 @@ const founderLink = computed(() => {
 
         <!-- Card 5: GitHub Repo Activity -->
         <div 
-          v-if="saas.githubRepo" 
-          class="p-6 md:p-8 rounded-3xl border border-white/10 bg-surface-elevated hover:bg-surface-elevated-hover hover:border-white/20 transition-all duration-300 md:col-span-2 shadow-lg"
+          v-if="showGithubInGrid && saas.githubRepo" 
+          :class="[githubCardClass, 'md:col-span-2']"
         >
           <BentoGithubHeatmap :repo="saas.githubRepo" />
         </div>
@@ -136,7 +165,7 @@ const founderLink = computed(() => {
     </section>
 
     <!-- Founder Bio Card -->
-    <section v-if="saas.founderBio || saas.founderName" class="w-full">
+    <section v-if="showFounder && (saas.founderBio || saas.founderName)" class="w-full">
       <div class="w-full p-6 md:p-8 rounded-3xl border border-white/10 bg-surface-elevated hover:border-white/20 transition-all duration-300 flex flex-col items-center text-center relative overflow-hidden shadow-lg">
 
         <NuxtLink 
@@ -170,7 +199,7 @@ const founderLink = computed(() => {
     </section>
 
     <!-- FAQ Section (Positioned below founder) -->
-    <section v-if="saas.faq && saas.faq.length > 0" class="w-full pt-2">
+    <section v-if="showFaq && faqItems.length > 0" class="w-full pt-2">
       <div class="text-center mb-8">
         <h2 class="text-white font-serif italic text-2xl md:text-3xl tracking-tight">
           {{ t.profile.bento.faq_title || 'Preguntas frecuentes' }}
@@ -180,13 +209,22 @@ const founderLink = computed(() => {
 
       <div>
         <FaqItem 
-          v-for="(faq, index) in saas.faq" 
+          v-for="(faq, index) in visibleFaq" 
           :key="index" 
           :question="faq.question" 
           :answer="faq.answer" 
           :is-open="openFaqIndex === index"
           @toggle="toggleFaq(index)"
         />
+      </div>
+
+      <div v-if="faqItems.length > FAQ_PAGE_SIZE" class="mt-4 flex justify-center">
+        <button
+          type="button"
+          :aria-expanded="faqExpanded"
+          class="rounded-full border border-white/20 px-5 py-2 text-xs text-white transition-colors hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-cyan"
+          @click="faqExpanded = !faqExpanded"
+        >{{ faqExpanded ? t.profile.bento.faq_show_less : t.profile.bento.faq_show_more }}</button>
       </div>
     </section>
   </div>

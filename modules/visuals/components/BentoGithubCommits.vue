@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { safeHref } from '~/utils/safeUrl'
 import { ref, onMounted } from 'vue'
 
 const props = defineProps<{
@@ -55,7 +56,7 @@ function formatRelativeDate(dateStr?: string) {
       <a
         v-for="c in commits.slice(0, 3)"
         :key="c.sha"
-        :href="c.url"
+        :href="safeHref(c.url)"
         target="_blank"
         rel="noopener noreferrer"
         class="group/commit block p-2.5 rounded-xl bg-white/[0.02] border border-white/5 hover:border-[#00D4FF]/30 hover:bg-white/[0.04] transition-all duration-300"

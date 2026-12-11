@@ -1,11 +1,19 @@
 import { supabase } from '~/server/lib/supabase'
+import { getFounderSessionEmail } from '~/modules/add-saas/server/utils/founder-guards'
+
+// Misma respuesta para: sin sesion, startup inexistente, sin email registrado o email distinto.
+const NOT_VERIFIED = { verified: false, message: 'No pudimos verificar que seas el fundador de esta startup.' }
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody<{ slug: string; email: string }>(event)
+  const body = await readBody<{ slug?: unknown }>(event)
 
-  if (!body.slug || !body.email) {
-    throw createError({ statusCode: 400, message: 'slug and email are required' })
+  if (!body || typeof body.slug !== 'string' || !body.slug) {
+    throw createError({ statusCode: 400, message: 'slug is required' })
   }
+
+  // La prueba de posesion es la sesion de fundador creada tras verificar un OTP, no un email escrito.
+  const sessionEmail = await getFounderSessionEmail(getCookie(event, 'facto_founder_token') || getHeader(event, 'x-founder-token'))
+  if (!sessionEmail) return NOT_VERIFIED
 
   const { data: entry, error } = await supabase
     .from('saas_entries')
@@ -16,21 +24,11 @@ export default defineEventHandler(async (event) => {
       payment_providers ( slug )
     `)
     .eq('slug', body.slug)
-    .single()
+    .eq('status', 'published')
+    .maybeSingle()
 
-  if (error || !entry) {
-    throw createError({ statusCode: 404, message: 'Startup not found' })
-  }
-
-  if (!entry.founder_email) {
-    return { verified: false, message: 'Esta startup no tiene un email de fundador registrado.' }
-  }
-
-  const emailMatch = entry.founder_email.trim().toLowerCase() === body.email.trim().toLowerCase()
-
-  if (!emailMatch) {
-    return { verified: false, message: 'El email no coincide con el registrado.' }
-  }
+  if (error || !entry || !entry.founder_email) return NOT_VERIFIED
+  if (entry.founder_email.trim().toLowerCase() !== sessionEmail) return NOT_VERIFIED
 
   const categories = (entry.categories as { name: string; slug: string }[]) || []
 

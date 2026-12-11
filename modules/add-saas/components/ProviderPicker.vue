@@ -99,7 +99,12 @@ watch(isOpen, async (open) => {
         />
       </label>
 
-      <div role="listbox" class="provider-picker-list mt-1 max-h-[280px] overflow-y-auto pr-0.5">
+      <div
+        role="listbox"
+        class="provider-picker-list mt-1 max-h-[280px] overflow-y-auto overscroll-contain pr-0.5"
+        @wheel.stop
+        @touchmove.stop
+      >
         <button
           v-for="option in filteredOptions"
           :key="option.slug"
@@ -126,9 +131,10 @@ watch(isOpen, async (open) => {
 </template>
 
 <style scoped>
-.provider-picker-list { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.4) #f4f4f5; }
-.provider-picker-list::-webkit-scrollbar { width: 9px; }
-.provider-picker-list::-webkit-scrollbar-track { background: #f4f4f5; border-radius: 0 0 8px 0; }
-.provider-picker-list::-webkit-scrollbar-thumb { background: #8a8a8d; border: 2px solid #f4f4f5; border-radius: 999px; }
+.provider-picker-list { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+.provider-picker-list::-webkit-scrollbar { width: 5px; }
+.provider-picker-list::-webkit-scrollbar-track { background: transparent; }
+.provider-picker-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 999px; }
+.provider-picker-list::-webkit-scrollbar-thumb:hover { background: rgba(0,212,255,.4); }
 input[type='search']::-webkit-search-cancel-button { display: none; }
 </style>

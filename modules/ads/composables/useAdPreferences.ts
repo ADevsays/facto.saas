@@ -1,6 +1,8 @@
 import { computed } from 'vue'
+import { useAdAnalytics } from './useAdAnalytics'
 
 export function useAdPreferences() {
+  const analytics = useAdAnalytics()
   const hideAds = useState<boolean>('facto_ads_hidden', () => false)
   const canHideAds = useState<boolean>('facto_can_hide_ads', () => false)
   const isAdFree = useState<boolean>('facto_is_ad_free', () => false)
@@ -44,6 +46,7 @@ export function useAdPreferences() {
     if (import.meta.client) {
       localStorage.setItem('facto_hide_ads', String(val))
     }
+    analytics.trackPreferenceToggled(val)
   }
 
   const unlockAdFree = (token?: string) => {

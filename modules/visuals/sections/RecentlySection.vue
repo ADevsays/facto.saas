@@ -14,7 +14,7 @@ const { recentItems, loading } = useSaasList({ scope: 'home' })
 </script>
 
 <template>
-  <section class="w-full min-w-0 py-2">
+  <section class="w-full min-w-0 pt-0 pb-1">
     <div class="flex items-center justify-between mb-4">
       <p class="text-[10px] font-sans font-extralight tracking-[0.15em] text-neutral-300 uppercase">{{ t.recently_section.title }}</p>
       <NuxtLink :to="localePath('/saas?s=latest')" :aria-label="t.recently_section.title || 'Ver startups recientes'" class="group text-neutral-300 hover:text-white transition-colors">

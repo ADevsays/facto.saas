@@ -39,9 +39,6 @@ function parseAdRecord(raw: any): Ad {
 }
 
 export default defineEventHandler(async (event) => {
-  const query = getQuery(event)
-  const queryEmail = (query.email as string)?.trim().toLowerCase()
-
   const token = getCookie(event, 'facto_founder_token') || getHeader(event, 'x-founder-token')
   let sessionEmail = ''
 
@@ -57,7 +54,8 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const targetEmail = queryEmail || sessionEmail
+  // Solo la sesión autentica: nunca se acepta ?email= (IDOR / comodines % y _).
+  const targetEmail = sessionEmail
 
   if (!targetEmail) {
     return {
@@ -74,7 +72,7 @@ export default defineEventHandler(async (event) => {
   const { data: memberships } = await supabase
     .from('whop_memberships')
     .select('*')
-    .ilike('email', targetEmail)
+    .eq('email', targetEmail)
     .eq('status', 'active')
 
   const userMembershipIds = new Set(

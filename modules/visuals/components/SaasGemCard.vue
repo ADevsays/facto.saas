@@ -105,7 +105,7 @@ const countryFlagSrc = computed(() => {
 <template>
   <NuxtLink 
     :to="saas.isIncognito ? undefined : localePath(`/saas/${saas.slug || slugify(saas.name || '')}`)"
-    class="gem-card group block relative overflow-hidden rounded-2xl border bg-white/[0.05] backdrop-blur-md p-6 h-[210px] transition-all duration-500"
+    class="gem-card group block relative overflow-hidden rounded-2xl border bg-surface-home-card backdrop-blur-md p-6 h-[210px] transition-all duration-500"
     :class="[gemClass, saas.isIncognito ? 'pointer-events-none' : 'cursor-pointer', { 'has-glow': hasGlow }]"
     :style="cardStyle"
   >
@@ -160,14 +160,14 @@ const countryFlagSrc = computed(() => {
           </div>
 
           <div v-if="saas.views !== undefined" class="text-right shrink-0">
-            <span class="text-[9px] font-sans font-extralight tracking-widest text-neutral-500 uppercase block">{{ t.gem_card.views }}</span>
+          <span class="text-[9px] font-sans font-extralight tracking-widest text-neutral-500 uppercase block">{{ t.gem_card.views }}</span>
             <span class="text-xs font-mono text-neutral-300 font-light">{{ saas.views }}</span>
           </div>
         </div>
 
         <p 
           v-if="descriptionText" 
-          class="font-sans font-extralight text-[13px] text-neutral-400 leading-snug mt-2.5 line-clamp-2"
+          class="font-sans font-extralight text-[13px] text-neutral-300 leading-snug mt-2.5 line-clamp-2"
         >
           {{ descriptionText }}
         </p>
@@ -195,7 +195,7 @@ const countryFlagSrc = computed(() => {
 
 <style scoped>
 .gem-card {
-  border-color: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
 .gem-card::before {
@@ -236,7 +236,7 @@ const countryFlagSrc = computed(() => {
 }
 
 .gem-card:hover {
-  background-color: rgba(255, 255, 255, 0.04);
+  background-color: rgba(255, 255, 255, 0.13);
   transform: translateY(-2px);
 }
 

@@ -33,6 +33,10 @@ export interface WhopMembership {
   status: 'active' | 'inactive'
   used: boolean
   created_at: string
+  /** Puesto comprado (1..12), fijado por el checkout del servidor. */
+  slot?: number | null
+  /** Monto confirmado por Whop para este pago. */
+  paid_price?: number | null
 }
 
 export interface AdSetupPayload {

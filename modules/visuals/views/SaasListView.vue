@@ -82,6 +82,7 @@ const appendedItems = ref<SaasListItem[]>([])
 const appendedKey = ref(catalogFetchKey.value)
 const hasMoreOverride = ref<boolean | null>(null)
 const loadingMore = ref(false)
+const isCatalogTransitioning = ref(false)
 
 const baseItems = computed<SaasListItem[]>(() => {
   return data.value ?? []
@@ -102,7 +103,7 @@ const hasMore = computed(() => {
   return baseItems.value.length === PAGE_SIZE
 })
 
-const loading = computed(() => pending.value && items.value.length === 0)
+const loading = computed(() => isCatalogTransitioning.value || (pending.value && items.value.length === 0))
 const errorMessage = computed(() => error.value?.message || null)
 const localizedItems = computed(() => items.value.map(item => ({
   ...item,
@@ -116,11 +117,16 @@ const filteredAndSortedItems = computed(() => {
 const { containerRef, initObserver } = useReveal([category, country, sort, items])
 
 watch(catalogFetchKey, (newKey) => {
+  isCatalogTransitioning.value = true
   appendedKey.value = newKey
   appendedItems.value = []
   hasMoreOverride.value = null
   loadingMore.value = false
   hasUserScrolled.value = typeof window !== 'undefined' && window.scrollY > 0
+}, { flush: 'sync' })
+
+watch(pending, (isPending) => {
+  if (!isPending) isCatalogTransitioning.value = false
 })
 
 watch([data, pending], () => {
@@ -237,13 +243,13 @@ onUnmounted(() => {
       />
     </div>
 
-    <div class="w-full max-w-5xl flex flex-col gap-10">
-      <div class="flex flex-col gap-10">
+    <div class="w-full max-w-5xl flex flex-col gap-7">
+      <div class="flex flex-col gap-7">
         <!-- Header & Filtering/Sorting Area (Sticky within startups section) -->
         <SaasListHeader />
 
         <!-- Loading State: Startup Cards Skeleton Grid -->
-        <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 relative z-10 animate-fade-in">
+        <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 relative z-10 animate-fade-in">
           <SaasGemCardSkeleton v-for="n in PAGE_SIZE" :key="'gem-sk-' + n" />
         </div>
 
@@ -260,7 +266,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Grid of Cards -->
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 relative z-10 [overflow-anchor:none]">
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 relative z-10 [overflow-anchor:none]">
           <SaasGemCard 
             v-for="(saas, index) in filteredAndSortedItems"
             :key="saas.id" 

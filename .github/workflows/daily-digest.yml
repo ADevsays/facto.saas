@@ -1,10 +1,21 @@
 name: Daily Digest Notifier
 
+permissions:
+  contents: read
+
+# Manual backup trigger only. The primary schedule is the Vercel Cron in vercel.json
+# (0 23 * * *), which evaluates the smart digest (it does not send every day).
 on:
-  schedule:
-    # 23:00 UTC = 18:00 America/Bogota (End of day)
-    - cron: '0 23 * * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Skip the scheduler rules and send now (force=true)'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Preview only, nothing is written or sent (dryRun=true)'
+        type: boolean
+        default: true
 
 jobs:
   daily-digest:
@@ -13,14 +24,16 @@ jobs:
       - name: Trigger Daily Digest Endpoint
         run: |
           BASE_URL="${{ secrets.APP_URL || 'https://www.factosaas.com' }}"
-          SECRET="${{ secrets.CRON_SECRET || secrets.ADMIN_SECRET_KEY }}"
+          # force=true requiere el secreto de admin; el resto usa el de cron.
+          SECRET="${{ inputs.force && secrets.ADMIN_SECRET_KEY || secrets.CRON_SECRET || secrets.ADMIN_SECRET_KEY }}"
           
-          echo "Triggering $BASE_URL/api/notifier/digest..."
+          URL="$BASE_URL/api/notifier/digest?force=${{ inputs.force }}&dryRun=${{ inputs.dry_run }}"
+          echo "Triggering $URL..."
           
           if [ -n "$SECRET" ]; then
-            HTTP_RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $SECRET" "$BASE_URL/api/notifier/digest")
+            HTTP_RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $SECRET" "$URL")
           else
-            HTTP_RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/api/notifier/digest")
+            HTTP_RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" "$URL")
           fi
           
           echo "HTTP Response: $HTTP_RESPONSE"

@@ -1,16 +1,34 @@
 import { supabase } from '~/server/lib/supabase'
+import { isHuntEnabled } from '~/modules/hunt/const/config'
 
-export default defineEventHandler(async () => {
+export default defineEventHandler(async (event) => {
+  setResponseHeaders(event, {
+    'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=600',
+    'CDN-Cache-Control': 'max-age=300, stale-while-revalidate=600',
+    'Vercel-CDN-Cache-Control': 's-maxage=300, stale-while-revalidate=600'
+  })
+
   const reservedSlugs = new Set(['categoria', 'pais', 'continente', 'proveedor', 'category', 'country', 'continent', 'provider'])
 
-  const { data, error } = await supabase
-    .from('saas_entries')
-    .select('slug, published_at')
-    .eq('status', 'published')
-    .not('published_at', 'is', null)
-    .order('published_at', { ascending: false })
+  // Paginación completa (no se trunca a 1000) con orden estable: published_at y luego id.
+  const PAGE_SIZE = 1000
+  const data: { slug: string | null, published_at: string | null }[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data: page, error } = await supabase
+      .from('saas_entries')
+      .select('id, slug, published_at')
+      .eq('status', 'published')
+      .not('is_incognito', 'is', true)
+      .not('published_at', 'is', null)
+      .order('published_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1)
 
-  if (error) throw createError({ statusCode: 500, message: error.message })
+    if (error) throw createError({ statusCode: 500, message: 'Sitemap no disponible' })
+    const chunk = page ?? []
+    data.push(...chunk)
+    if (chunk.length < PAGE_SIZE) break
+  }
 
   let urls: any[] = []
 
@@ -26,6 +44,11 @@ export default defineEventHandler(async () => {
     { es: '/saas/continente/europa', en: '/en/saas/continent/europa' },
     { es: '/saas/continente/asia', en: '/en/saas/continent/asia' }
   ]
+  if (isHuntEnabled()) staticRoutes.push({ es: '/hunt', en: '/en/hunt' })
+
+  for (const provider of ['stripe', 'mercadopago', 'whop', 'conekta', 'epayco', 'polar', 'dodo', 'paddle', 'revenuecat']) {
+    staticRoutes.push({ es: `/saas/proveedor/${provider}`, en: `/en/saas/provider/${provider}` })
+  }
 
   for (const route of staticRoutes) {
     const alternatives = [

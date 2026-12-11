@@ -22,7 +22,7 @@ const { stats, pending, error, refresh } = await useStatsData()
       <GlobalBreadcrumb :items="[{ label: t?.breadcrumb || 'Estadísticas' }]" />
     </div>
 
-    <div class="w-full max-w-6xl flex flex-col gap-10">
+    <div class="w-full max-w-6xl min-w-0 flex flex-col gap-10">
       <!-- Header Area replicating /saas and Facto Design System -->
       <header class="pt-2 pb-2 flex flex-col gap-3">
         <h1 class="font-serif text-3xl sm:text-4xl lg:text-[42px] font-normal leading-tight tracking-tight text-white min-w-0 flex-1 break-words whitespace-normal">
@@ -35,7 +35,7 @@ const { stats, pending, error, refresh } = await useStatsData()
 
       <!-- Loading Skeletons -->
       <div v-if="pending" class="flex flex-col gap-8 animate-pulse">
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-4">
+        <div class="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
           <div v-for="n in 5" :key="'kpi-sk-' + n" class="h-28 rounded-3xl bg-[#131316] border border-white/10"></div>
         </div>
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">

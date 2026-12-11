@@ -1,3 +1,4 @@
+import { allowFakeProviderKeys } from '../utils/fake-provider-keys'
 import type { PaymentProviderService } from '~/modules/add-saas/types'
 import { MAX_PROVIDER_ROWS, monthlyAmount, providerFailure, toUnix, toUsd } from './read-provider-utils'
 
@@ -31,10 +32,10 @@ async function history(key: string) {
 }
 export const polarService: PaymentProviderService = {
   async validate(key) {
-    if (key === 'polar_test_facto') return { valid: true, mrr: 120, currency: 'USD' }
+    if (key === 'polar_test_facto' && allowFakeProviderKeys()) return { valid: true, mrr: 120, currency: 'USD' }
     try { const h = await history(key); return { valid: true, mrr: Math.round(h.subscriptions.reduce((n, s) => n + (s.status === 'active' ? s.mrr : 0), 0)), currency: 'USD' } }
     catch (e) { return providerFailure(e) }
   },
   async getMrr(key) { return this.validate(key) },
-  async getHistory(key) { return key === 'polar_test_facto' ? { subscriptions: [], charges: [{ id: 'ord_test_facto', amount: 32, created: Math.floor(Date.now() / 1000) }] } : history(key) },
+  async getHistory(key) { return key === 'polar_test_facto' && allowFakeProviderKeys() ? { subscriptions: [], charges: [{ id: 'ord_test_facto', amount: 32, created: Math.floor(Date.now() / 1000) }] } : history(key) },
 }

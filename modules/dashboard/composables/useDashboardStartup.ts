@@ -1,7 +1,9 @@
 import { ref, computed } from 'vue'
 import { useMercadoPagoAuth } from '~/modules/add-saas/composables/useMercadoPagoAuth'
+import { useFounderSession } from '~/composables/useFounderSession'
 
 export function useDashboardStartup() {
+  const { startups } = useFounderSession()
   const startup = ref<any>(null)
   const loading = ref(true)
   const saving = ref(false)
@@ -16,12 +18,12 @@ export function useDashboardStartup() {
   const description = ref('')
   const categorySlugs = ref<string[]>([])
   const countrySlug = ref('')
-  const status = ref('published')
+  const status = ref('pending_review')
 
   // MRR & Billing
   const mrr = ref<number | null>(null)
   const currency = ref('USD')
-  const provider = ref<'stripe' | 'mercadopago' | 'whop' | 'none' | null>('none')
+  const provider = ref<'stripe' | 'mercadopago' | 'whop' | 'conekta' | 'epayco' | 'polar' | 'dodo' | 'paddle' | 'revenuecat' | 'none' | null>('none')
   const apiKey = ref('')
   const detectedMrr = ref<number | null>(null)
 
@@ -73,6 +75,7 @@ export function useDashboardStartup() {
   })
 
   const isHidden = computed(() => status.value === 'hidden')
+  const isPendingReview = computed(() => status.value === 'pending_review')
 
   async function loadStartup(slug: string) {
     loading.value = true
@@ -88,7 +91,7 @@ export function useDashboardStartup() {
       description.value = data.description || ''
       categorySlugs.value = Array.isArray(data.categories) ? data.categories.map((c: any) => c.slug) : []
       countrySlug.value = data.countrySlug || ''
-      status.value = data.status || 'published'
+      status.value = startups.value.find((entry: any) => entry.id === data.id || entry.slug === slug)?.status || data.status || 'pending_review'
 
       mrr.value = data.mrr !== null && data.mrr !== undefined ? Number(data.mrr) : null
       currency.value = data.currency || 'USD'
@@ -204,6 +207,7 @@ export function useDashboardStartup() {
   }
 
   function toggleVisibility() {
+    if (isPendingReview.value) return
     status.value = status.value === 'hidden' ? 'published' : 'hidden'
   }
 
@@ -302,6 +306,7 @@ export function useDashboardStartup() {
     countrySlug,
     status,
     isHidden,
+    isPendingReview,
     mrr,
     currency,
     provider,

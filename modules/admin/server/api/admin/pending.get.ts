@@ -1,10 +1,9 @@
 import { supabase } from '~/server/lib/supabase'
+import { assertSecret, requireMethod } from '~/server/utils/secretGuard'
 
 export default defineEventHandler(async (event) => {
-  const adminKey = getHeader(event, 'x-admin-key')
-  if (adminKey !== process.env.ADMIN_SECRET_KEY) {
-    throw createError({ statusCode: 401, message: 'Unauthorized' })
-  }
+  requireMethod(event, ['GET'])
+  assertSecret(event, process.env.ADMIN_SECRET_KEY, { headerNames: ['x-admin-key', 'authorization'] })
 
   const { data, error } = await supabase
     .from('saas_entries')
@@ -16,7 +15,8 @@ export default defineEventHandler(async (event) => {
     .order('published_at', { ascending: false, nullsFirst: false })
 
   if (error) {
-    throw createError({ statusCode: 500, message: 'Failed to fetch pending entries' })
+    console.error('[admin/pending] error:', error.message)
+    throw createError({ statusCode: 500, statusMessage: 'Failed to fetch pending entries' })
   }
 
   return data ?? []

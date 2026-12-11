@@ -12,8 +12,13 @@ import AddSaasModal from '../../add-saas/components/AddSaasModal.vue'
 import CategoryLinks from '~/ui/components/CategoryLinks.vue'
 import CountryCardsSection from '../sections/CountryCardsSection.vue'
 import ToolsTeaserSection from '../sections/ToolsTeaserSection.vue'
+import HuntTrendingRail from '~/modules/hunt/sections/HuntTrendingRail.vue'
+import HuntLatestSection from '~/modules/hunt/sections/HuntLatestSection.vue'
+import AdsRightRailSection from '~/modules/ads/sections/AdsRightRailSection.vue'
+import { useAdPreferences } from '~/composables/useAdPreferences'
 
 const router = useRouter()
+const { showAds } = useAdPreferences()
 const localePath = useLocalePath()
 const { categories, fetchCategories } = useCategories()
 
@@ -33,14 +38,14 @@ function handleSelectAll() {
   router.push(localePath('/saas'))
 }
 
-const widthLayout = "max-w-5xl w-full"
+const widthLayout = "w-full"
 </script>
 
 <template>
-  <div style="zoom: 1.03">
+  <div>
     <!-- Primer bloque -->
-    <div class="flex flex-col w-full min-w-0">
-      <div :class="[widthLayout, 'flex-1 flex flex-col mx-auto px-6 min-w-0']">
+    <div class="relative flex flex-col w-full min-w-0">
+      <div :class="[widthLayout, 'relative flex-1 flex flex-col mx-auto px-6 min-w-0']">
         <HomeHeaderSection />
         <div class="w-full">
           <InputMrrView />
@@ -52,7 +57,13 @@ const widthLayout = "max-w-5xl w-full"
     <!-- Bloque inferior centrado -->
     <div :class="[widthLayout, 'mx-auto px-6 flex flex-col gap-8 min-w-0']">
       <BestSection />
-      <RankingView :limit="30" :show-view-all="true" scope="home" />
+      <RankingView :limit="10" :show-view-all="true" scope="home" />
+      <HuntLatestSection />
+    </div>
+
+    <!-- Móvil/tablet: tarjetas del riel derecho (sin anuncios), entre el ranking y las categorías -->
+    <div v-if="showAds" :class="[widthLayout, 'xl:hidden mx-auto px-6']">
+      <AdsRightRailSection variant="inline" />
     </div>
 
     <!-- Contenedor externo de ancho completo para que las categorías no se rompan -->

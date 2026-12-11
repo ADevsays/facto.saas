@@ -62,6 +62,7 @@
     "instagram": "Instagram (URL)"
   },
   "visibility": {
+    "pending_review_notice": "Tu startup está pendiente de revisión humana y todavía no aparece en el ranking público.",
     "status_published": "Startup visible públicamente",
     "status_hidden": "Startup oculta temporalmente",
     "hide_action": "Ocultar Startup",
@@ -155,7 +156,7 @@
     "registered_date": "Registrado: {date}",
     "recover_slot": "Recuperar puesto",
     "empty_title": "Aún no tienes anuncios registrados",
-    "empty_desc": "Coloca tu producto o startup en los 20 cupos de la cabecera fija de Facto y recibe tráfico directo calificado.",
+    "empty_desc": "Coloca tu producto o startup en los 10 cupos de la cabecera fija de Facto y recibe tráfico directo calificado.",
     "empty_btn": "Comprar un puesto",
     "alt_email_title": "¿Compraste tu anuncio con otro correo electrónico?",
     "alt_email_desc": "Si registraste tu startup con un email pero realizaste el pago del anuncio en Whop con otro, no te preocupes: puedes ingresar el otro email aquí para consultar y gestionar tus puestos de anuncios.",

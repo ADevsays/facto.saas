@@ -21,8 +21,13 @@ const providers: Record<PaymentProvider, PaymentProviderService> = {
   revenuecat: revenueCatService,
 }
 
+export function isKnownProvider(slug: unknown): slug is PaymentProvider {
+  return typeof slug === 'string' && Object.prototype.hasOwnProperty.call(providers, slug)
+}
+
 export function getProvider(slug: PaymentProvider): PaymentProviderService {
-  const service = providers[slug]
+  // hasOwnProperty: un slug como "__proto__" o "constructor" no debe resolver a un objeto del prototipo
+  const service = isKnownProvider(slug) ? providers[slug] : undefined
   if (!service) throw createError({ statusCode: 400, message: `Unknown provider: ${slug}` })
   return service
 }

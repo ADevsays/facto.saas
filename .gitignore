@@ -26,5 +26,15 @@ logs
 .agents
 videos
 spec
+!spec/
+spec/*
+!spec/product-hunt-proto.md
 CHANGELOG.md
 scratch/
+
+# Local Supabase migration artifacts (may contain database dumps)
+.migration-work/
+.e2e-tmp/
+_preview.ts
+preview/
+docs/informe-red-team-*.md

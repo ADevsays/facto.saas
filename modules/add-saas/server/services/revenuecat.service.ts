@@ -1,3 +1,4 @@
+import { allowFakeProviderKeys } from '../utils/fake-provider-keys'
 import type { PaymentProviderService } from '~/modules/add-saas/types'
 import { providerFailure } from './read-provider-utils'
 
@@ -18,13 +19,13 @@ async function overview(raw: string) {
 }
 export const revenueCatService: PaymentProviderService = {
   async validate(raw) {
-    if (raw === 'revenuecat_test_facto') return { valid: true, mrr: 300, currency: 'USD' }
+    if (raw === 'revenuecat_test_facto' && allowFakeProviderKeys()) return { valid: true, mrr: 300, currency: 'USD' }
     try { const result = await overview(raw); return { valid: true, mrr: result.mrr, currency: 'USD' } }
     catch (e) { return providerFailure(e) }
   },
   async getMrr(raw) { return this.validate(raw) },
   async getHistory(raw) {
-    if (raw === 'revenuecat_test_facto') return { mrrSnapshot: 300, revenueTotal: 1_200 }
+    if (raw === 'revenuecat_test_facto' && allowFakeProviderKeys()) return { mrrSnapshot: 300, revenueTotal: 1_200 }
     const { projectId, key, mrr } = await overview(raw)
     const end = new Date(); end.setUTCDate(end.getUTCDate() - 1)
     const query = new URLSearchParams({

@@ -1,11 +1,24 @@
 <script setup lang="ts">
 import IncognitoIcon from '~/ui/components/IncognitoIcon.vue'
+import { computed } from 'vue'
 
 import es from '../locales/es.json'
 import en from '../locales/en.json'
 const { t } = useLanguage({ es, en })
 
+const props = defineProps<{
+  keyStatus?: 'ok' | 'invalid' | 'permissions' | 'missing'
+  lastSyncedAt?: number | null
+  provider?: string
+}>()
 const emit = defineEmits<{ claim: [] }>()
+const hasInvalidKey = computed(() => props.keyStatus === 'invalid')
+const hasPreviouslySynced = computed(() => Boolean(props.lastSyncedAt))
+const providerName = computed(() => props.provider ? props.provider.charAt(0).toUpperCase() + props.provider.slice(1) : 'Payment provider')
+const invalidKeyTitle = computed(() => {
+  const message = hasPreviouslySynced.value ? t.value.profile.verification.key_outdated : t.value.profile.verification.key_rejected
+  return message.replace('{provider}', providerName.value)
+})
 </script>
 
 <template>
@@ -18,9 +31,11 @@ const emit = defineEmits<{ claim: [] }>()
         <IncognitoIcon class="w-6 h-6 text-neutral-500 group-hover:text-[#00D4FF] transition-colors duration-500" />
       </div>
       <div class="text-center">
-        <p class="text-sm md:text-lg font-serif text-neutral-200 font-semibold mb-1">{{ t.profile.overlay.unverified_mrr }}</p>
+        <p class="text-sm md:text-lg font-serif text-neutral-200 font-semibold mb-1">
+          {{ hasInvalidKey ? invalidKeyTitle : t.profile.overlay.unverified_mrr }}
+        </p>
         <p class="text-xs md:text-sm font-sans font-light text-neutral-500 tracking-wide max-w-xs leading-relaxed">
-          {{ t.profile.overlay.unverified_desc }}
+          {{ hasInvalidKey ? t.profile.verification.key_rejected_desc : t.profile.overlay.unverified_desc }}
         </p>
       </div>
       <div class="mt-2 text-[10px] font-sans font-bold uppercase tracking-[0.2em] text-[#00D4FF]/60 group-hover:text-[#00D4FF] transition-colors duration-300">

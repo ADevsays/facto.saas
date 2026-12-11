@@ -23,6 +23,16 @@ export async function recordDailyView(dateStr?: string, increment = 1): Promise<
   const targetDate = dateStr || getTodayDateString()
 
   try {
+    const { error: incrementError } = await supabase.rpc('increment_daily_views', {
+      p_date: targetDate,
+      p_increment: increment
+    })
+    if (!incrementError) return
+  } catch {
+    // Older deployments can use the table update fallback below.
+  }
+
+  try {
     const { data: existing, error: selectErr } = await supabase
       .from('daily_views')
       .select('views')

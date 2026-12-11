@@ -10,6 +10,7 @@ defineProps<{
   name?: string | null
   isCategory?: boolean
   isCountry?: boolean
+  isProvider?: boolean
 }>()
 </script>
 
@@ -35,6 +36,13 @@ defineProps<{
       <span class="text-neutral-700 font-sans shrink-0">&gt;</span>
       <NuxtLink v-if="name" :to="localePath('/saas/pais')" class="text-neutral-500 hover:text-white transition-colors duration-300 shrink-0">{{ t.country_cards_section.title }}</NuxtLink>
       <span v-else class="text-white shrink-0">{{ t.country_cards_section.title }}</span>
+    </template>
+
+    <template v-if="isProvider">
+      <span class="text-neutral-700 font-sans shrink-0">&gt;</span>
+      <NuxtLink :to="localePath('/stats')" class="text-neutral-500 hover:text-white transition-colors duration-300 shrink-0">
+        {{ t.provider_stats_link }}
+      </NuxtLink>
     </template>
 
     <template v-if="name">

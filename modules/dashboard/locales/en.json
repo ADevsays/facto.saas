@@ -62,6 +62,7 @@
     "instagram": "Instagram (URL)"
   },
   "visibility": {
+    "pending_review_notice": "Your startup is awaiting human review and is not yet listed publicly.",
     "status_published": "Startup visible publicly",
     "status_hidden": "Startup hidden temporarily",
     "hide_action": "Hide Startup",
@@ -155,7 +156,7 @@
     "registered_date": "Registered: {date}",
     "recover_slot": "Reclaim slot",
     "empty_title": "You don't have registered ads yet",
-    "empty_desc": "Feature your product or startup in the 20 sticky header slots on Facto and drive qualified direct traffic.",
+    "empty_desc": "Feature your product or startup in the 10 sticky header slots on Facto and drive qualified direct traffic.",
     "empty_btn": "Buy a slot",
     "alt_email_title": "Did you purchase your ad with another email address?",
     "alt_email_desc": "If you registered your startup with one email but paid for your ad on Whop with another, no worries: enter your other email here to search and manage your ad slots.",

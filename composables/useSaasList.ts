@@ -18,18 +18,26 @@ const compareByRevenue = (a: SaasListItem, b: SaasListItem) => {
 }
 
 type SaasListScope = 'home' | 'ranking' | 'catalog' | 'recommendations'
+type RankingPhase = 'revenue' | 'views'
 
 const PAGE_SIZE = 10
+// Ranking se pide en bloques pequeños para que el prefetch no descargue de más.
+const RANKING_PAGE_SIZE = 5
+// Cabeceras con el cursor que fija el servidor (ver list.get.ts).
+const RANKING_PHASE_HEADER = 'x-ranking-phase'
+const RANKING_NEXT_OFFSET_HEADER = 'x-ranking-next-offset'
+const RANKING_EXHAUSTED_HEADER = 'x-ranking-exhausted'
+// 160 startups visibles hoy: 200 muestra todas. El coste en consultas depende de los bloques, no del tope.
 const MAX_RANKING_ITEMS: Record<SaasListScope, number> = {
   home: 30,
-  ranking: 100,
+  ranking: 200,
   catalog: 200,
   recommendations: 24,
 }
 
 const listRequests: Record<SaasListScope, { key: string; endpoint: string }> = {
   home: { key: 'facto-saas-home-data', endpoint: '/api/ranking/list?scope=home&rankingLimit=10&rankingOffset=0' },
-  ranking: { key: 'facto-saas-ranking-data', endpoint: '/api/ranking/list?scope=ranking&limit=10&offset=0&excludeIncognito=true' },
+  ranking: { key: 'facto-saas-ranking-data', endpoint: `/api/ranking/list?scope=ranking&limit=${RANKING_PAGE_SIZE}&phase=revenue&offset=0&excludeIncognito=true` },
   catalog: { key: 'facto-saas-catalog-data', endpoint: '/api/ranking/list?limit=200' },
   recommendations: { key: 'facto-saas-recommendations-data', endpoint: '/api/ranking/list?limit=24' },
 }
@@ -43,16 +51,45 @@ export function useSaasList(options: { server?: boolean; scope?: SaasListScope }
     error: null,
     rankingLoaded: 0,
     rankingExhausted: false,
+    rankingPhase: 'revenue',
+    rankingNextOffset: 0,
   }))
   const loadingMore = ref(false)
+  const loadMoreFailed = ref(false)
+
+  function appendItems(nextItems: SaasListItem[]) {
+    const existingIds = new Set(state.value.items.map(item => item.id))
+    state.value.items.push(...nextItems.filter(item => !existingIds.has(item.id)))
+  }
+
+  // Aplica el cursor de /ranking. Si el servidor no avanza (o no envía cabeceras), se marca como agotado para no entrar en bucle.
+  function applyRankingCursor(headers: Headers, requested: { phase: RankingPhase; offset: number }) {
+    const phase: RankingPhase = headers.get(RANKING_PHASE_HEADER) === 'views' ? 'views' : 'revenue'
+    const next = Number(headers.get(RANKING_NEXT_OFFSET_HEADER))
+    const hasNext = headers.get(RANKING_NEXT_OFFSET_HEADER) !== null && Number.isFinite(next)
+    const advanced = hasNext && (phase !== requested.phase || next > requested.offset)
+
+    state.value.rankingPhase = phase
+    state.value.rankingNextOffset = hasNext ? next : requested.offset
+    state.value.rankingExhausted = headers.get(RANKING_EXHAUSTED_HEADER) === 'true' || !advanced
+  }
+
   const { data, pending, error, refresh } = useLazyFetch<SaasListItem[]>(endpoint, {
     key,
     server: options.server !== false,
     immediate: options.server !== false,
     default: () => [],
+    // Varias instancias comparten la misma key: si ya hay una petición en curso, se reutiliza en vez de cancelarla y repetirla.
+    dedupe: 'defer',
     getCachedData: (key, nuxtApp) => {
       const cached = nuxtApp.payload.data[key] ?? nuxtApp.static.data[key]
       return Array.isArray(cached) && cached.length === 0 ? undefined : cached
+    },
+    onResponse({ response }) {
+      // Solo la primera página (offset 0) fija el cursor; refrescos posteriores no reinician el offset.
+      if ((options.scope ?? 'catalog') === 'ranking' && response && state.value.items.length === 0) {
+        applyRankingCursor(response.headers, { phase: 'revenue', offset: 0 })
+      }
     },
   })
 
@@ -60,7 +97,12 @@ export function useSaasList(options: { server?: boolean; scope?: SaasListScope }
     if (items && state.value.items.length === 0) {
       state.value.items = items
       const scope = options.scope ?? 'catalog'
-      state.value.rankingLoaded = scope === 'home' || scope === 'ranking'
+      if (scope === 'ranking') {
+        // El cursor llega en las cabeceras de la primera respuesta; SSR lo serializa en el payload.
+        // Sin cabeceras, rankingNextOffset se queda en 0: se re-pide un bloque ya cargado y se deduplica por id (sin huecos).
+        return
+      }
+      state.value.rankingLoaded = scope === 'home'
         ? Math.min(PAGE_SIZE, MAX_RANKING_ITEMS[scope])
         : items.length
       state.value.rankingExhausted = false
@@ -90,43 +132,65 @@ export function useSaasList(options: { server?: boolean; scope?: SaasListScope }
     }
   }
 
-  async function loadMoreRanking() {
+  // Devuelve true si la petición se completó (aunque el bloque venga sin filas visibles: el cursor ya avanzó).
+  async function loadMoreRanking(): Promise<boolean> {
     const scope = options.scope ?? 'catalog'
     const maxItems = MAX_RANKING_ITEMS[scope]
-    if (scope === 'catalog' || scope === 'recommendations' || loadingMore.value || state.value.rankingExhausted || state.value.rankingLoaded >= maxItems) return false
+    const reachedCap = scope === 'ranking'
+      ? state.value.items.length >= maxItems
+      : state.value.rankingLoaded >= maxItems
+    if (scope === 'catalog' || scope === 'recommendations' || loadingMore.value || state.value.rankingExhausted || reachedCap) return false
 
     loadingMore.value = true
-    const offset = state.value.rankingLoaded
     try {
+      if (scope === 'ranking') {
+        const phase = state.value.rankingPhase
+        const offset = state.value.rankingNextOffset
+        const response = await $fetch.raw<SaasListItem[]>(`/api/ranking/list?scope=ranking&limit=${RANKING_PAGE_SIZE}&phase=${phase}&offset=${offset}&excludeIncognito=true`)
+        appendItems(response._data ?? [])
+        applyRankingCursor(response.headers, { phase, offset })
+        loadMoreFailed.value = false
+        return true
+      }
+
+      const offset = state.value.rankingLoaded
       const amount = Math.min(PAGE_SIZE, maxItems - offset)
-      const nextEndpoint = scope === 'home'
-        ? `/api/ranking/list?scope=home&rankingOnly=true&rankingLimit=${amount}&rankingOffset=${offset}`
-        : `/api/ranking/list?scope=ranking&limit=${amount}&offset=${offset}&excludeIncognito=true`
-      const nextItems = await $fetch<SaasListItem[]>(nextEndpoint)
-      const existingIds = new Set(state.value.items.map(item => item.id))
-      state.value.items.push(...nextItems.filter(item => !existingIds.has(item.id)))
+      const nextItems = await $fetch<SaasListItem[]>(`/api/ranking/list?scope=home&rankingOnly=true&rankingLimit=${amount}&rankingOffset=${offset}`)
+      appendItems(nextItems)
       state.value.rankingLoaded = Math.min(maxItems, offset + nextItems.length)
       state.value.rankingExhausted = nextItems.length < amount
       return nextItems.length > 0
     } catch (e: unknown) {
+      console.error('[ranking] Error cargando un bloque', e)
       state.value.error = e instanceof Error ? e.message : 'Error cargando el ranking'
+      // Con filas visibles la lista no se oculta: se ofrece reintentar desde el mismo cursor.
+      if (scope === 'ranking' && state.value.items.length > 0) loadMoreFailed.value = true
       return false
     } finally {
       loadingMore.value = false
     }
   }
 
+  async function retryLoadMore(): Promise<boolean> {
+    state.value.error = null
+    loadMoreFailed.value = false
+    return loadMoreRanking()
+  }
+
   const rankingItems = computed(() => {
     const scope = options.scope ?? 'catalog'
+    // /ranking llega ya ordenado por el servidor (dinero primero): no se reordena en cliente.
+    if (scope === 'ranking') return localizedItems.value.filter(item => !item.isIncognito)
+
     const sorted = [...localizedItems.value]
-      .filter(item => !item.isIncognito)
+      .filter(item => !item.isIncognito && (scope === 'catalog' || scope === 'recommendations' || parseRevenue(item.revenue, item.mrr) > 0))
       .sort((a, b) => {
         if (a.mrr === null && b.mrr === null) return (b.views ?? 0) - (a.views ?? 0) || a.id.localeCompare(b.id)
         if (a.mrr === null) return 1
         if (b.mrr === null) return -1
         return compareByRevenue(a, b)
       })
-    return scope === 'home' || scope === 'ranking' ? sorted.slice(0, state.value.rankingLoaded) : sorted
+    return scope === 'home' ? sorted.slice(0, state.value.rankingLoaded) : sorted
   })
 
   const recentItems = computed(() =>
@@ -156,7 +220,13 @@ export function useSaasList(options: { server?: boolean; scope?: SaasListScope }
     bestItems,
     fetchAll,
     loadMoreRanking,
+    retryLoadMore,
+    loadMoreFailed: computed(() => loadMoreFailed.value),
     loadingMore,
-    hasMoreRanking: computed(() => !state.value.rankingExhausted && state.value.rankingLoaded < MAX_RANKING_ITEMS[options.scope ?? 'catalog']),
+    hasMoreRanking: computed(() => {
+      const scope = options.scope ?? 'catalog'
+      if (scope === 'ranking') return !state.value.rankingExhausted && state.value.items.length < MAX_RANKING_ITEMS.ranking
+      return !state.value.rankingExhausted && state.value.rankingLoaded < MAX_RANKING_ITEMS[scope]
+    }),
   }
 }

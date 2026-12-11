@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { safeHref } from '~/utils/safeUrl'
 import { ref } from 'vue'
 import es from '../locales/es.json'
 import en from '../locales/en.json'
@@ -78,7 +79,7 @@ const copyText = async () => {
 
     <!-- Display Link Underneath -->
     <a 
-      :href="shareUrl" 
+      :href="safeHref(shareUrl)" 
       target="_blank" 
       rel="noopener noreferrer" 
       class="text-xs font-mono text-[#00D4FF] hover:underline truncate mt-1"

@@ -1,6 +1,9 @@
+import { triggerRankingMoveCheck } from '~/modules/notifier/server/services/ranking-move-notifier.service'
 import { supabase } from '~/server/lib/supabase'
 import { sendFoundersReport } from '~/modules/leadmagnets/server/services/email'
 import { NotifierOrchestrator } from '~/modules/notifier/server/services/notifier.orchestrator'
+import { notifyNewStartupUnlessHunt } from '~/modules/notifier/server/services/hunt-new-startup.guard'
+import { assertSecret, requireMethod } from '~/server/utils/secretGuard'
 
 function buildApprovalEmail(name: string, slug: string | null, siteUrl: string): string {
   const profileUrl = slug ? `${siteUrl}/saas/${slug}` : siteUrl
@@ -162,10 +165,8 @@ function buildRejectionEmail(name: string, siteUrl: string): string {
 }
 
 export default defineEventHandler(async (event) => {
-  const adminKey = getHeader(event, 'x-admin-key')
-  if (adminKey !== process.env.ADMIN_SECRET_KEY) {
-    throw createError({ statusCode: 401, message: 'Unauthorized' })
-  }
+  requireMethod(event, ['POST'])
+  assertSecret(event, process.env.ADMIN_SECRET_KEY, { headerNames: ['x-admin-key', 'authorization'] })
 
   const body = await readBody<{ saasId: string; action: 'approve' | 'reject' }>(event)
 
@@ -175,7 +176,7 @@ export default defineEventHandler(async (event) => {
 
   const { data: entry, error } = await supabase
     .from('saas_entries')
-    .select('id, name, slug, founder_email, status, saas_categories(categories(slug)), saas_countries(countries(slug))')
+    .select('id, name, slug, founder_email, status, mrr, saas_categories(categories(slug)), saas_countries(countries(slug))')
     .eq('id', body.saasId)
     .single()
 
@@ -198,7 +199,13 @@ export default defineEventHandler(async (event) => {
     .eq('id', body.saasId)
 
   if (updateError) {
-    throw createError({ statusCode: 500, message: updateError.message })
+    console.error('[admin/review] update error:', updateError.message)
+    throw createError({ statusCode: 500, statusMessage: 'No se pudo actualizar la startup' })
+  }
+
+  // Entering the public ranking counts as a move from "unranked" (oldMrr null)
+  if (body.action === 'approve' && (entry as any).mrr !== null && (entry as any).mrr !== undefined) {
+    triggerRankingMoveCheck({ startupId: body.saasId, oldMrr: null, newMrr: Number((entry as any).mrr) })
   }
 
   if (entry.founder_email) {
@@ -214,7 +221,7 @@ export default defineEventHandler(async (event) => {
       }).catch(e => console.error('[Review] Error sending approval email:', e))
 
       const orchestrator = new NotifierOrchestrator()
-      orchestrator.notifyNewStartupReactive(body.saasId).catch(e => {
+      notifyNewStartupUnlessHunt(body.saasId, orchestrator).catch(e => {
         console.error('[Review] Error notifying Telegram channel:', e)
       })
     } else {
@@ -226,7 +233,7 @@ export default defineEventHandler(async (event) => {
     }
   } else if (body.action === 'approve') {
     const orchestrator = new NotifierOrchestrator()
-    orchestrator.notifyNewStartupReactive(body.saasId).catch(e => {
+    notifyNewStartupUnlessHunt(body.saasId, orchestrator).catch(e => {
       console.error('[Review] Error notifying Telegram channel:', e)
     })
   }

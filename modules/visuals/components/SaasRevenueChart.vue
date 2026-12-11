@@ -30,6 +30,7 @@ const emit = defineEmits<{
 }>()
 
 const isLocked = computed(() => props.mrr === null && !props.history)
+const isAggregateOnly = computed(() => props.provider === 'revenuecat' && !props.history)
 const historyRef = computed(() => props.history)
 
 const probableRank = computed(() => {
@@ -85,8 +86,13 @@ const currencyFormatter = (val: number) => {
 <template>
   <div class="w-full max-w-5xl mx-auto flex flex-col">
     <div class="w-full mt-12 bg-surface-elevated border border-white/10 rounded-3xl p-6 md:p-8 relative overflow-hidden">
-      <UnverifiedOverlay v-if="isLocked" @claim="emit('claim')" />
+      <UnverifiedOverlay v-if="isLocked" :key-status="keyStatus" :last-synced-at="lastSyncedAt" :provider="provider" @claim="emit('claim')" />
 
+      <div v-if="isAggregateOnly" class="min-h-[300px] flex items-center justify-center px-6 text-center text-sm text-neutral-400">
+        RevenueCat confirma el MRR actual y el ingreso acumulado. No ofrece transacciones individuales para reconstruir la evolución histórica.
+      </div>
+
+      <template v-else>
       <RevenueChartControls 
         :activeMetric="activeMetric"
         :activeTimeframe="activeTimeframe"
@@ -110,6 +116,7 @@ const currencyFormatter = (val: number) => {
           </svg>
         </Transition>
       </div>
+      </template>
     </div> 
 
     <!-- Probable Rank Callout (visible when MRR is not connected / locked) -->

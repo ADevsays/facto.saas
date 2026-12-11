@@ -1,22 +1,39 @@
+import { triggerRankingMoveCheck } from '~/modules/notifier/server/services/ranking-move-notifier.service'
 import { supabase } from '~/server/lib/supabase'
 import type { SaasSubmission } from '~/modules/add-saas/types'
 import { processProviderInfo, upsertSaasEntry } from '../services/saas.service'
 import { sendFoundersReport } from '~/modules/leadmagnets/server/services/email'
-import { sendFounderWelcomeEmail } from '../services/founderEmail'
+import { sendFounderWelcomeEmail, escapeHtml, clampText } from '../services/founderEmail'
+import { getFounderSessionEmail } from '../utils/founder-guards'
 import { NotifierOrchestrator } from '~/modules/notifier/server/services/notifier.orchestrator'
 import { uploadOptimizedLogo } from '~/server/utils/logo-storage'
+import { findMissingCategorySlugs, normalizeCategorySlugs, normalizeWebsiteUrl } from '../../utils/submission'
+import { readHuntBody, requireHunt } from '~/modules/hunt/server/utils/http'
+import { filterHuntLongDescription } from '~/modules/hunt/server/services/comment-filter.service'
+
+// Ventana de correos de bienvenida: maximo 5 por hora y por IP+email (memoria del proceso).
+const WELCOME_WINDOW_MS = 60 * 60 * 1000
+const WELCOME_MAX_PER_WINDOW = 5
+const welcomeHits = new Map<string, number[]>()
+
+function allowWelcomeEmail(key: string, now = Date.now()): boolean {
+  if (welcomeHits.size > 5000) welcomeHits.clear()
+  const recent = (welcomeHits.get(key) ?? []).filter(time => now - time < WELCOME_WINDOW_MS)
+  if (recent.length >= WELCOME_MAX_PER_WINDOW) {
+    welcomeHits.set(key, recent)
+    return false
+  }
+  recent.push(now)
+  welcomeHits.set(key, recent)
+  return true
+}
 
 async function assertFounderCanUpdate(event: any, saasId: string) {
   const token = getCookie(event, 'facto_founder_token') || getHeader(event, 'x-founder-token')
   if (!token) throw createError({ statusCode: 401, message: 'Founder session required to update a startup' })
 
-  const { data: session, error: sessionError } = await supabase
-    .from('founder_sessions')
-    .select('founder_email, expires_at')
-    .eq('token', token)
-    .single()
-
-  if (sessionError || !session || new Date(session.expires_at) < new Date()) {
+  const sessionEmail = await getFounderSessionEmail(token)
+  if (!sessionEmail) {
     throw createError({ statusCode: 401, message: 'Session expired or invalid' })
   }
 
@@ -27,37 +44,63 @@ async function assertFounderCanUpdate(event: any, saasId: string) {
     .single()
 
   if (startupError || !startup) throw createError({ statusCode: 404, message: 'Startup not found' })
-  if (!startup.founder_email || startup.founder_email.trim().toLowerCase() !== session.founder_email.trim().toLowerCase()) {
+  if (!startup.founder_email || startup.founder_email.trim().toLowerCase() !== sessionEmail) {
     throw createError({ statusCode: 403, message: 'You do not have permission to update this startup' })
   }
 }
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody<SaasSubmission>(event)
+  const body = await readHuntBody<SaasSubmission>(event, 12 * 1024 * 1024)
+  if (event.context.huntSubmitOnly) body.source = 'hunt'
+  if (body.source === 'hunt') {
+    requireHunt(event)
+    if (body.id) throw createError({ statusCode: 409, statusMessage: 'Existing startups must enable Hunt from the dashboard', data: { code: 'existing_entry_use_dashboard' } })
+    const founderEmail = typeof body.founderEmail === 'string' ? body.founderEmail.trim().toLowerCase() : ''
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(founderEmail)) throw createError({ statusCode: 422, statusMessage: 'A valid founder email is required', data: { code: 'invalid_founder_email' } })
+    body.founderEmail = founderEmail
+    const tagline = body.hunt?.tagline?.normalize('NFKC').replace(/\s+/g, ' ').trim() || ''
+    if (tagline.length < 10 || tagline.length > 140) throw createError({ statusCode: 422, statusMessage: 'Invalid Hunt tagline', data: { code: 'startup_not_publishable' } })
+    const description = filterHuntLongDescription(body.hunt?.longDescription)
+    if (!description.ok) throw createError({ statusCode: 422, statusMessage: 'Invalid Hunt long description', data: { code: 'long_description_rejected', reason: description.reason } })
+    body.hunt = { tagline, longDescription: description.value }
+  }
 
   // 1. Guard clauses for essential fields
   if (!body.name?.trim()) throw createError({ statusCode: 400, message: 'name is required' })
-  if (!body.categorySlugs?.length) throw createError({ statusCode: 400, message: 'categories are required' })
+  if (body.name.trim().length > 120) throw createError({ statusCode: 422, message: 'name must have at most 120 characters' })
+  let requestedCategorySlugs: string[]
+  try {
+    requestedCategorySlugs = normalizeCategorySlugs(body.categorySlugs)
+  } catch (error: any) {
+    throw createError({ statusCode: 422, message: error.message })
+  }
+  body.categorySlugs = requestedCategorySlugs
   if (body.id) await assertFounderCanUpdate(event, body.id)
 
   // 2. Format URL
-  let websiteUrl = body.websiteUrl?.trim() || null
-  if (websiteUrl && !websiteUrl.startsWith('http')) {
-    websiteUrl = 'https://' + websiteUrl
+  let websiteUrl: string | null
+  try {
+    websiteUrl = normalizeWebsiteUrl(body.websiteUrl)
+  } catch {
+    throw createError({ statusCode: 422, message: 'websiteUrl must be a valid HTTP(S) URL' })
   }
 
   // 3. Validate Categories and Country
   const { data: matchedCategories } = await supabase
     .from('categories')
     .select('id, name, slug')
-    .in('slug', body.categorySlugs)
+    .in('slug', requestedCategorySlugs)
 
-  if (!matchedCategories?.length) throw createError({ statusCode: 422, message: `Categories not found` })
+  if (!matchedCategories || matchedCategories.length !== requestedCategorySlugs.length) {
+    const missingSlugs = findMissingCategorySlugs(requestedCategorySlugs, matchedCategories || [])
+    throw createError({ statusCode: 422, message: `Categories not found: ${missingSlugs.join(', ')}` })
+  }
 
   let matchedCountry = null
   if (body.countrySlug) {
     const { data: c } = await supabase.from('countries').select('id, name, slug, flag').eq('slug', body.countrySlug).single()
-    if (c) matchedCountry = c
+    if (!c) throw createError({ statusCode: 422, message: 'Country not found' })
+    matchedCountry = c
   }
 
   // 4. Process Provider & MRR
@@ -83,21 +126,46 @@ export default defineEventHandler(async (event) => {
   // 5. Upsert to DB
   const finalEntry = await upsertSaasEntry(body, websiteUrl, pData, matchedCategories, matchedCountry)
 
+  if (body.source === 'hunt' && finalEntry.created) {
+    const { data: founder } = await supabase.from('founders').select('id').eq('email', body.founderEmail!.trim().toLowerCase()).maybeSingle()
+    const { data: huntEntry, error: huntError } = await supabase.from('hunt_entries').upsert({
+      saas_id: finalEntry.id,
+      created_by_founder_id: founder?.id || null,
+      status: finalEntry.status === 'published' ? 'draft' : 'pending_review',
+      tagline: body.hunt!.tagline,
+      long_description: body.hunt!.longDescription ?? null
+    }, { onConflict: 'saas_id', ignoreDuplicates: true }).select('id,status,tagline').maybeSingle()
+    if (huntError) throw createError({ statusCode: 503, statusMessage: 'Startup submitted, but Hunt draft could not be created' })
+    ;(finalEntry as any).hunt = huntEntry || null
+  }
+
   // 5.5 Notify founder upon registration
   if (finalEntry.created && body.founderEmail?.trim()) {
     const config = useRuntimeConfig()
     const siteUrl = config.public.siteUrl || 'https://factosaas.com'
-    sendFounderWelcomeEmail({
-      to: body.founderEmail.trim().toLowerCase(),
+    const welcomeTo = body.founderEmail.trim().toLowerCase()
+    const throttleKey = `${getRequestIP(event) || 'unknown'}|${welcomeTo}`
+    if (!allowWelcomeEmail(throttleKey)) {
+      console.warn('[Publish] Welcome email throttled')
+    } else sendFounderWelcomeEmail({
+      to: welcomeTo,
       startupName: finalEntry.name || body.name || 'Tu startup',
       founderName: body.founderName || null,
       startupSlug: finalEntry.slug || '',
-      siteUrl
+      siteUrl,
+      isPendingReview: finalEntry.status === 'pending_review'
     }).catch(e => console.error('[Publish] Error notifying founder:', e))
   }
 
   // 5.6 Reactively notify Telegram channel if published
-  if (finalEntry.created && finalEntry.status === 'published') {
+  // Startups entering through /hunt/submit are announced as hunt_launch (never new_startup)
+  const huntCreated = (finalEntry as any).hunt as { id?: string; status?: string } | null | undefined
+  if (finalEntry.created && finalEntry.status === 'published' && body.source === 'hunt' && huntCreated?.id && huntCreated.status === 'published') {
+    new NotifierOrchestrator().notifyHuntLaunchReactive(huntCreated.id).catch(e => {
+      console.error('[Publish] Error notifying Hunt launch:', e)
+    })
+  }
+  if (finalEntry.created && finalEntry.status === 'published' && body.source !== 'hunt') {
     const orchestrator = new NotifierOrchestrator()
     orchestrator.notifyNewStartupReactive(finalEntry.id).catch(e => {
       console.error('[Publish] Error notifying Telegram channel:', e)
@@ -107,7 +175,7 @@ export default defineEventHandler(async (event) => {
   // 6. Notify admin if startup requires manual review
   if (finalEntry.created && finalEntry.status === 'pending_review') {
     const adminEmail = process.env.ADMIN_EMAIL || 'adevsaysinfo@gmail.com'
-    const name = finalEntry.name || 'Sin nombre'
+    const name = clampText(finalEntry.name || 'Sin nombre', 120)
     const config = useRuntimeConfig()
     const siteUrl = config.public.siteUrl || 'https://factosaas.com'
     const reviewUrl = `${siteUrl}/admin/pending`
@@ -128,10 +196,10 @@ export default defineEventHandler(async (event) => {
         <tr><td style="padding:32px 40px 0 40px;"><div style="height:1px;background:linear-gradient(90deg,transparent,rgba(0,212,255,0.3),transparent);"></div></td></tr>
         <tr><td style="padding:32px 40px;">
           <table cellpadding="0" cellspacing="0" style="width:100%;border:1px solid rgba(255,255,255,0.06);border-radius:12px;overflow:hidden;margin-bottom:28px;">
-            <tr><td style="padding:14px 20px;background:rgba(255,255,255,0.02);"><span style="font-size:10px;text-transform:uppercase;letter-spacing:0.15em;color:#606070;">Nombre</span><br/><span style="font-size:15px;color:#ffffff;font-weight:500;">${name}</span></td></tr>
-            <tr><td style="padding:14px 20px;border-top:1px solid rgba(255,255,255,0.04);"><span style="font-size:10px;text-transform:uppercase;letter-spacing:0.15em;color:#606070;">Email founder</span><br/><span style="font-size:13px;color:#a0a0b0;font-weight:300;">${finalEntry.founderName ?? '—'} · ${body.founderEmail ?? '—'}</span></td></tr>
-            <tr><td style="padding:14px 20px;border-top:1px solid rgba(255,255,255,0.04);"><span style="font-size:10px;text-transform:uppercase;letter-spacing:0.15em;color:#606070;">Sitio web</span><br/><span style="font-size:13px;color:#a0a0b0;font-weight:300;">${finalEntry.websiteUrl ?? '—'}</span></td></tr>
-            <tr><td style="padding:14px 20px;border-top:1px solid rgba(255,255,255,0.04);"><span style="font-size:10px;text-transform:uppercase;letter-spacing:0.15em;color:#606070;">Categoría</span><br/><span style="font-size:13px;color:#a0a0b0;font-weight:300;">${finalEntry.category ?? '—'}</span></td></tr>
+            <tr><td style="padding:14px 20px;background:rgba(255,255,255,0.02);"><span style="font-size:10px;text-transform:uppercase;letter-spacing:0.15em;color:#606070;">Nombre</span><br/><span style="font-size:15px;color:#ffffff;font-weight:500;">${escapeHtml(name)}</span></td></tr>
+            <tr><td style="padding:14px 20px;border-top:1px solid rgba(255,255,255,0.04);"><span style="font-size:10px;text-transform:uppercase;letter-spacing:0.15em;color:#606070;">Email founder</span><br/><span style="font-size:13px;color:#a0a0b0;font-weight:300;">${escapeHtml(finalEntry.founderName ?? '—')} · ${escapeHtml(body.founderEmail ?? '—')}</span></td></tr>
+            <tr><td style="padding:14px 20px;border-top:1px solid rgba(255,255,255,0.04);"><span style="font-size:10px;text-transform:uppercase;letter-spacing:0.15em;color:#606070;">Sitio web</span><br/><span style="font-size:13px;color:#a0a0b0;font-weight:300;">${escapeHtml(finalEntry.websiteUrl ?? '—')}</span></td></tr>
+            <tr><td style="padding:14px 20px;border-top:1px solid rgba(255,255,255,0.04);"><span style="font-size:10px;text-transform:uppercase;letter-spacing:0.15em;color:#606070;">Categoría</span><br/><span style="font-size:13px;color:#a0a0b0;font-weight:300;">${escapeHtml(finalEntry.category ?? '—')}</span></td></tr>
           </table>
           <table cellpadding="0" cellspacing="0" style="margin:0 auto;">
             <tr><td align="center" style="border-radius:999px;background-color:#ffffff;box-shadow:0 0 20px rgba(0,212,255,0.35),0 0 40px rgba(0,212,255,0.15);">
@@ -205,6 +273,7 @@ export default defineEventHandler(async (event) => {
               revenue: syncedRevenue
             }).eq('id', finalEntry.id)
           ])
+          triggerRankingMoveCheck({ startupId: finalEntry.id, oldMrr: finalEntry.mrr, newMrr: mrrVal })
           finalEntry.mrr = mrrVal
         }
       }

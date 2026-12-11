@@ -1,9 +1,41 @@
 import { supabase } from '~/server/lib/supabase'
 import { sendFoundersReport } from '~/modules/leadmagnets/server/services/email'
-import crypto from 'crypto'
+import crypto from 'node:crypto'
+
+const OTP_TTL_MS = 10 * 60 * 1000
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000
+const EMAIL_MAX_LENGTH = 254
+// Regex conservadora (sin % ni comodines). Dominio con etiquetas alfanuméricas y guiones internos.
+const EMAIL_RE = /^[a-z0-9][a-z0-9._+-]{0,63}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
 function generateOtpCode(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString()
+  return crypto.randomInt(0, 1000000).toString().padStart(6, '0')
+}
+
+/** Escapa comodines de LIKE/ILIKE (\\, %, _) para búsquedas por igualdad sin comodines. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, m => `\\${m}`)
+}
+
+function clientIp(event: any): string {
+  const vercelIp = getHeader(event, 'x-vercel-forwarded-for')?.split(',')[0]?.trim()
+  if (vercelIp) return vercelIp
+  return event?.node?.req?.socket?.remoteAddress || 'unknown'
+}
+
+/** Consume una unidad del cubo de rate limit (RPC de hunt, misma tabla). Devuelve false si se excedió. */
+async function consumeLimit(bucket: string, limit: number, windowSeconds: number): Promise<boolean> {
+  const { data, error } = await supabase.rpc('consume_hunt_rate_limit', {
+    p_bucket_key: bucket,
+    p_action: 'otp_send',
+    p_limit: limit,
+    p_window_seconds: windowSeconds
+  })
+  if (error) {
+    console.error('[send-otp] rate limit unavailable:', error.message)
+    throw createError({ statusCode: 503, statusMessage: 'Servicio temporalmente no disponible' })
+  }
+  return data === true
 }
 
 function buildOtpEmailHtml(code: string): string {
@@ -38,51 +70,86 @@ function buildOtpEmailHtml(code: string): string {
 }
 
 export default defineEventHandler(async (event) => {
-  const body = await readBody<{ email: string; saasId?: string }>(event)
+  const body = await readBody<unknown>(event)
+  if (!body || typeof body !== 'object') {
+    throw createError({ statusCode: 400, statusMessage: 'Solicitud inválida' })
+  }
+  const { email: rawEmail, saasId: rawSaasId } = body as { email?: unknown; saasId?: unknown }
 
-  if (!body?.email) {
-    throw createError({ statusCode: 400, message: 'email is required' })
+  if (typeof rawEmail !== 'string') {
+    throw createError({ statusCode: 400, statusMessage: 'Email inválido' })
+  }
+  const email = rawEmail.trim().toLowerCase()
+  if (email.length === 0 || email.length > EMAIL_MAX_LENGTH || !EMAIL_RE.test(email)) {
+    throw createError({ statusCode: 400, statusMessage: 'Email inválido' })
+  }
+  if (rawSaasId !== undefined && rawSaasId !== null && (typeof rawSaasId !== 'string' || rawSaasId.length > 100)) {
+    throw createError({ statusCode: 400, statusMessage: 'saasId inválido' })
+  }
+  const saasId = typeof rawSaasId === 'string' && rawSaasId.length > 0 ? rawSaasId : undefined
+
+  const pepper = process.env.SUPABASE_SERVICE_KEY
+  if (!pepper) {
+    console.error('[send-otp] Falta SUPABASE_SERVICE_KEY (pepper del OTP)')
+    throw createError({ statusCode: 500, statusMessage: 'Server misconfigured' })
   }
 
-  const email = body.email.trim().toLowerCase()
+  // Rate limit por IP (el IP se guarda hasheado). El cupo por correo se aplica más abajo, solo a correos
+  // conocidos y sin error visible: así nadie puede agotar el cupo de otro ni deducir si su correo existe.
+  const ipDigest = crypto.createHash('sha256').update(clientIp(event)).digest('hex')
+  if (!(await consumeLimit(`otp:ip:${ipDigest}`, 20, 3600))) {
+    throw createError({ statusCode: 429, statusMessage: 'Demasiados intentos. Intenta más tarde.' })
+  }
 
-  if (body.saasId) {
-    const { data: entry, error: entryError } = await supabase
+  // Respuesta uniforme: no revela si el email pertenece a un fundador ni si hubo envío.
+  const uniform = { sent: true }
+
+  // Solo se envían códigos a correos conocidos: fundadores o compradores de anuncios en Whop.
+  const likeEmail = escapeLike(email)
+  // Fundadores, y anunciantes por el correo verificado de su pago en Whop (no por texto libre de un anuncio).
+  const [founderRes, saasRes, whopRes] = await Promise.all([
+    supabase.from('founders').select('id').eq('email', email).maybeSingle(),
+    supabase.from('saas_entries').select('id').ilike('founder_email', likeEmail).limit(1),
+    supabase.from('whop_memberships').select('id').ilike('email', likeEmail).limit(1)
+  ])
+  const exists = !!founderRes.data
+    || (saasRes.data?.length ?? 0) > 0
+    || (whopRes.data?.length ?? 0) > 0
+  if (!exists) return uniform
+
+  // Si se indica saasId, el correo debe ser el fundador de esa startup.
+  if (saasId) {
+    const { data: entry } = await supabase
       .from('saas_entries')
       .select('id, founder_email')
-      .eq('id', body.saasId)
-      .single()
+      .eq('id', saasId)
+      .maybeSingle()
 
-    if (entryError || !entry) {
-      throw createError({ statusCode: 404, message: 'Startup not found' })
-    }
+    const isFounder = !!entry?.founder_email && entry.founder_email.trim().toLowerCase() === email
+    if (!isFounder) return uniform
+  }
 
-    if (!entry.founder_email || entry.founder_email.trim().toLowerCase() !== email) {
-      throw createError({ statusCode: 403, message: 'Ese no es el email del fundador. 🤔' })
-    }
-    const [founderRes, saasRes, adsRes, whopRes] = await Promise.all([
-      supabase.from('founders').select('id').eq('email', email).maybeSingle(),
-      supabase.from('saas_entries').select('id').ilike('founder_email', email).limit(1),
-      supabase.from('ads').select('id, description').ilike('description', `%${email}%`).limit(1),
-      supabase.from('whop_memberships').select('id').ilike('email', email).limit(1)
-    ])
+  // No reiniciar un código vigente: si el último se generó hace menos de 60 s, 429 sin tocar intentos.
+  // Se comprueba después de la validación de fundador para no revelar si el correo existe.
+  const { data: current } = await supabase
+    .from('otp_codes')
+    .select('expires_at')
+    .eq('email', email)
+    .maybeSingle()
+  if (current?.expires_at) {
+    const createdAt = new Date(current.expires_at).getTime() - OTP_TTL_MS
+    // Misma respuesta que para un correo desconocido: el 429 revelaba que el correo existe.
+    if (Date.now() - createdAt < OTP_RESEND_COOLDOWN_MS) return uniform
+  }
 
-    const exists = !!founderRes.data || (saasRes.data && saasRes.data.length > 0) || (adsRes.data && adsRes.data.length > 0) || (whopRes.data && whopRes.data.length > 0)
-
-    if (!exists) {
-      throw createError({
-        statusCode: 404,
-        message: 'No encontramos ninguna cuenta, startup o anuncio asociado a este correo. 🤔'
-      })
-    }
+  if (!(await consumeLimit(`otp:email:${crypto.createHash('sha256').update(email).digest('hex')}`, 5, 3600))) {
+    return uniform
   }
 
   const code = generateOtpCode()
-  const pepper = process.env.SUPABASE_SERVICE_KEY || 'facto-secret-pepper'
   const hashedCode = crypto.createHmac('sha256', pepper).update(code).digest('hex')
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString()
+  const expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString()
 
-  // Limpiar cualquier código anterior para evitar duplicados o fallos de UPSERT
   await supabase.from('otp_codes').delete().eq('email', email)
 
   const { error: insertError } = await supabase
@@ -90,19 +157,21 @@ export default defineEventHandler(async (event) => {
     .insert({ email, code: hashedCode, expires_at: expiresAt, attempts: 0 })
 
   if (insertError) {
-    throw createError({ statusCode: 500, message: 'Failed to generate verification code' })
+    console.error('[send-otp] insert failed:', insertError.message)
+    throw createError({ statusCode: 500, statusMessage: 'No se pudo generar el código' })
   }
 
-  try {
-    await sendFoundersReport({
-      to: email,
-      subject: 'Tu código de verificación — Facto',
-      html: buildOtpEmailHtml(code),
-    })
-  } catch (err) {
-    console.error('[send-otp] Email send failed:', err)
-    return { sent: true, warning: 'El código fue generado pero el correo podría tardar en llegar.' }
-  }
+  // El envío no se espera antes de responder: si no, la latencia delata qué correos existen.
+  // waitUntil mantiene viva la función en Vercel hasta que el correo sale.
+  const sending = sendFoundersReport({
+    to: email,
+    subject: 'Tu código de verificación — Facto',
+    html: buildOtpEmailHtml(code),
+  }).catch((err) => {
+    console.error('[send-otp] Email send failed:', (err as Error)?.message)
+  })
+  if (typeof (event as any).waitUntil === 'function') (event as any).waitUntil(sending)
+  else await sending
 
-  return { sent: true }
+  return uniform
 })

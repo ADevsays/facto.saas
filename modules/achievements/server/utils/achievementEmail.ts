@@ -1,5 +1,14 @@
 import { formatMilestone, getMilestoneBadgeUrl } from '../const/thresholds'
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 export function buildAchievementEmailHtml(
   saasName: string,
   milestone: number,
@@ -31,8 +40,8 @@ export function buildAchievementEmailHtml(
     ? 'Want to reach your next milestone faster?'
     : '¿Quieres alcanzar tu próximo hito más rápido?'
   const boostText = isEn
-    ? `When a startup starts getting organic visits, visibility compounds. You can secure one of the 20 exclusive spots on the top marquee to keep <strong style="color:#FFFFFF;">${saasName}</strong> visible 24/7 at the top of every page on Facto.`
-    : `Cuando una startup empieza a recibir atención orgánica, la visibilidad se multiplica. Puedes asegurar uno de los 20 puestos exclusivos en la marquesina superior para mantener a <strong style="color:#FFFFFF;">${saasName}</strong> visible 24/7 en la cabecera de todas las páginas de Facto.`
+    ? `When a startup starts getting organic visits, visibility compounds. You can secure one of the 10 exclusive spots on the top marquee to keep <strong style="color:#FFFFFF;">${saasName}</strong> visible 24/7 at the top of every page on Facto.`
+    : `Cuando una startup empieza a recibir atención orgánica, la visibilidad se multiplica. Puedes asegurar uno de los 10 puestos exclusivos en la marquesina superior para mantener a <strong style="color:#FFFFFF;">${saasName}</strong> visible 24/7 en la cabecera de todas las páginas de Facto.`
 
   const boostBtn = isEn ? 'BOOST VISITS WITH AN AD →' : 'IMPULSAR VISITAS CON UN ANUNCIO →'
   const boostUrl = isEn
@@ -62,7 +71,7 @@ export function buildAchievementEmailHtml(
     <h1 style="margin:0 0 20px;font-family:'Playfair Display',Georgia,serif;font-size:26px;font-weight:600;color:#FFFFFF;line-height:1.3;">${heading}</h1>
     <p style="margin:0 0 24px;font-size:15px;color:#D1D5DB;">${introText}</p>
     <div style="margin:0 0 28px;text-align:center;">
-      <img src="${badgeUrl}" alt="${badgeAlt}" width="180" height="166" style="width:180px;height:166px;display:inline-block;border:0;object-fit:contain;" />
+      <img src="${escapeHtml(badgeUrl)}" alt="${escapeHtml(badgeAlt)}" width="180" height="166" style="width:180px;height:166px;display:inline-block;border:0;object-fit:contain;" />
     </div>
     <p style="margin:0 0 8px;color:#00D4FF;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;">${boostBadge}</p>
     <p style="margin:0 0 12px;font-size:16px;font-weight:600;color:#FFFFFF;">${boostTitle}</p>

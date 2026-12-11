@@ -83,6 +83,16 @@ export default defineNuxtConfig({
     }
   },
   routeRules: {
+    // Cabeceras de seguridad base. CSP pendiente: podría romper Whop/PostHog.
+    '/**': {
+      headers: {
+        'X-Frame-Options': 'DENY',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+        'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+        'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()'
+      }
+    },
     '/cuanto-vale-tu-saas': { redirect: { to: '/herramientas/cuanto-vale-tu-saas', statusCode: 301 } },
     '/_nuxt/**': { cache: { maxAge: 60 * 60 * 24 * 365 } },
     // Public pages are rendered dynamically. Keeping them out of ISR avoids
@@ -98,6 +108,10 @@ export default defineNuxtConfig({
       headers: { ...dynamicPageHeaders, 'X-Robots-Tag': 'noindex, nofollow, noarchive' }
     },
     '/ranking': { headers: dynamicPageHeaders },
+    '/hunt': { headers: dynamicPageHeaders },
+    '/hunt/all': { headers: dynamicPageHeaders },
+    '/hunt/og/**': { sitemap: false, headers: { ...dynamicPageHeaders, 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
+    '/hunt/submit': { sitemap: false, headers: { ...dynamicPageHeaders, 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     '/en': { headers: dynamicPageHeaders },
     '/en/stats': { headers: dynamicPageHeaders },
     '/en/saas': { headers: dynamicPageHeaders },
@@ -108,6 +122,10 @@ export default defineNuxtConfig({
       headers: { ...dynamicPageHeaders, 'X-Robots-Tag': 'noindex, nofollow, noarchive' }
     },
     '/en/ranking': { headers: dynamicPageHeaders },
+    '/en/hunt': { headers: dynamicPageHeaders },
+    '/en/hunt/all': { headers: dynamicPageHeaders },
+    '/en/hunt/og/**': { sitemap: false, headers: { ...dynamicPageHeaders, 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
+    '/en/hunt/submit': { sitemap: false, headers: { ...dynamicPageHeaders, 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     '/dashboard/**': {
       ssr: false,
       sitemap: false,
@@ -123,12 +141,16 @@ export default defineNuxtConfig({
     supabaseUrl: process.env.SUPABASE_URL,
     supabaseServiceKey: process.env.SUPABASE_SERVICE_KEY,
     adminSecretKey: process.env.ADMIN_SECRET_KEY,
+    huntEnabled: process.env.HUNT_ENABLED === 'true',
+    huntIdentitySecret: process.env.HUNT_IDENTITY_SECRET,
+    huntIpHashSecret: process.env.HUNT_IP_HASH_SECRET,
     mpClientId: process.env.MP_CLIENT_ID,
     mpClientSecret: process.env.MP_CLIENT_SECRET,
     mpRedirectUri: process.env.MP_REDIRECT_URI || 'http://localhost:3000/api/auth/mercadopago/callback',
     public: {
       whopPlanId: process.env.WHOP_PLAN_ID,
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000',
+      huntEnabled: process.env.HUNT_ENABLED === 'true',
       posthog: {
         publicKey: process.env.NUXT_PUBLIC_POSTHOG_PROJECT_TOKEN,
         host: process.env.NUXT_PUBLIC_POSTHOG_HOST,
@@ -169,6 +191,21 @@ export default defineNuxtConfig({
   vite: {
     server: {
       allowedHosts: true
+    },
+    // Pre-bundle these up front. If Vite discovers them lazily when you first
+    // open a page, it re-optimizes and reloads mid-navigation, which breaks the
+    // in-flight dynamic import with "Failed to fetch dynamically imported module".
+    optimizeDeps: {
+      include: [
+        'chart.js',
+        'vue-chartjs',
+        'gsap',
+        'gsap/ScrollTrigger',
+        'gsap/ScrollToPlugin',
+        'html2pdf.js',
+        'lucide-vue-next',
+        'posthog-js'
+      ]
     }
   }
 })

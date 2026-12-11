@@ -10,6 +10,9 @@ import {
   renderVisitsMilestoneMessage,
   renderOpportunityMessage,
   renderDailyDigestMessage,
+  renderSmartDigestMessage,
+  renderHuntWeeklyRecapMessage,
+  renderAdSlotTakenMessage,
   type RenderResult
 } from './formatters/message.templates'
 import { splitMessageIntoChunks } from './formatters/html.formatter'
@@ -48,7 +51,13 @@ export class OutboxService {
       case 'opportunity':
         return renderOpportunityMessage(event.payload as any)
       case 'digest':
-        return renderDailyDigestMessage(event.payload as any)
+        return (event.payload as any)?.periodDays
+          ? renderSmartDigestMessage(event.payload as any)
+          : renderDailyDigestMessage(event.payload as any)
+      case 'hunt_weekly_recap':
+        return renderHuntWeeklyRecapMessage(event.payload as any)
+      case 'ad_slot_taken':
+        return renderAdSlotTakenMessage(event.payload as any)
       default:
         return { text: '', valid: false, skipReason: `Unknown event type: ${event.eventType}` }
     }
@@ -83,6 +92,20 @@ export class OutboxService {
 
       for (const event of pendingEvents) {
         processed++
+
+        // Facto Hunt reactive events are dispatched (photo, grouping) by HuntNotifierService.
+        if (event.eventType === 'hunt_launch' || event.eventType === 'hunt_votes_milestone') {
+          processed--
+          continue
+        }
+
+        // 0. Stale guard: never blast old news that got stuck in the queue
+        const ageMs = Date.now() - new Date(event.scheduledFor || event.createdAt).getTime()
+        if (Number.isFinite(ageMs) && ageMs > NOTIFIER_CONFIG.maxPendingAgeHours * 3_600_000) {
+          await this.storage.updateEventStatus(event.id, { status: 'skipped', skipReason: 'stale_pending_event' })
+          skipped++
+          continue
+        }
 
         // 1. Anti-spam / quiet hours check
         const antiSpamDecision = this.antiSpam.checkEventEligibility(event, sentMilestonesToday)

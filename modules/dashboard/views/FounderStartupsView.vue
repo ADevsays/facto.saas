@@ -46,7 +46,7 @@ onMounted(async () => {
         />
 
         <!-- Main Content Area -->
-        <main class="flex-1 w-full max-w-5xl space-y-10">
+        <main class="flex-1 min-w-0 w-full max-w-5xl space-y-10">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="space-y-2">
               <h1 class="font-serif text-2xl md:text-3xl leading-tight tracking-tight text-left">

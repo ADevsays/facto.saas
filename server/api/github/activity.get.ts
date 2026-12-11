@@ -1,6 +1,22 @@
+// Owner/repo de GitHub: solo caracteres seguros; rechaza '.' y '..' (evita traversal en la URL).
+const GH_SEGMENT_RE = /^[A-Za-z0-9_.-]{1,100}$/
+function isSafeGithubSegment(value: string): boolean {
+  return GH_SEGMENT_RE.test(value) && value !== '.' && value !== '..'
+}
+
+function singleStringQuery(value: unknown): string | null {
+  if (value === undefined || value === null) return ''
+  return typeof value === 'string' ? value : null
+}
+
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
-  let raw = (query.target as string || query.repo as string || '').trim()
+  const targetInput = singleStringQuery(query.target)
+  const repoInput = singleStringQuery(query.repo)
+  if (targetInput === null || repoInput === null) {
+    throw createError({ statusCode: 400, statusMessage: 'Parámetro inválido' })
+  }
+  let raw = (targetInput || repoInput).trim()
 
   raw = raw
     .replace(/^https?:\/\//i, '')
@@ -9,10 +25,15 @@ export default defineEventHandler(async (event) => {
     .replace(/^\/+|\/+$/g, '')
 
   if (!raw) {
-    throw createError({ statusCode: 400, message: 'GitHub target (repo or username) is required' })
+    throw createError({ statusCode: 400, statusMessage: 'GitHub target (repo or username) is required' })
   }
 
-  const isRepo = raw.includes('/')
+  const segments = raw.split('/')
+  const isRepo = segments.length === 2
+  if (segments.length > 2 || !segments.every(isSafeGithubSegment)) {
+    throw createError({ statusCode: 400, statusMessage: 'Destino de GitHub inválido' })
+  }
+  raw = raw.toLowerCase()
   const cacheKey = `github:activity:${raw}`
   const storage = useStorage('cache')
   const cached = await storage.getItem<any>(cacheKey)
@@ -21,7 +42,8 @@ export default defineEventHandler(async (event) => {
     return cached.data
   }
 
-  const token = (query.token as string)?.trim() || process.env.GITHUB_TOKEN
+  // Solo el token del servidor: el cliente no puede aportar credenciales.
+  const token = process.env.GITHUB_TOKEN
   const headers: Record<string, string> = {
     'User-Agent': 'Facto-App/1.0',
     'Accept': 'application/vnd.github.v3+json'
@@ -152,9 +174,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     if (isRepo) {
-      const parts = raw.split('/')
-      const owner = parts[0].trim()
-      const repo = parts[1].trim()
+      const [owner, repo] = segments
       const target = `${owner}/${repo}`
 
       // 1. Try GitHub commit activity stats endpoint
@@ -299,7 +319,7 @@ export default defineEventHandler(async (event) => {
         months: []
       }
     }
-  } catch (err: any) {
+  } catch {
     return {
       target: raw,
       type: isRepo ? 'repo' : 'user',

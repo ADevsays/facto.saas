@@ -1,10 +1,12 @@
+import crypto from 'node:crypto'
 import { supabase } from '~/server/lib/supabase'
 
 export const authService = {
-  async createUser(email: string, password?: string) {
+  /** La contraseña la genera el servidor: el cliente nunca elige credenciales. */
+  async createUser(email: string) {
     const { data, error } = await supabase.auth.admin.createUser({
       email,
-      password,
+      password: crypto.randomBytes(32).toString('base64url'),
       email_confirm: true
     })
     
@@ -15,14 +17,27 @@ export const authService = {
     return data.user
   },
 
-  async getOrCreateUser(email: string, password?: string) {
+  /**
+   * Crea el usuario si no existe. Un usuario ya existente solo se devuelve si el llamador
+   * aporta prueba de propiedad (`verifiedOwnership`, p. ej. una membresía de pago verificada por el webhook).
+   */
+  async getOrCreateUser(email: string, opts: { verifiedOwnership: boolean }) {
     try {
-      return await this.createUser(email, password)
+      return await this.createUser(email)
     } catch (err: any) {
       if (err.message?.toLowerCase().includes('already') || err.message?.toLowerCase().includes('exists')) {
-        const { data } = await supabase.auth.admin.listUsers()
-        const found = data?.users?.find(u => u.email?.toLowerCase() === email.toLowerCase())
-        if (found) return found
+        if (!opts.verifiedOwnership) {
+          throw new Error('Ya existe una cuenta con este correo.')
+        }
+        const wanted = email.toLowerCase()
+        const PER_PAGE = 1000
+        for (let page = 1; page <= 100; page++) {
+          const { data, error: listError } = await supabase.auth.admin.listUsers({ page, perPage: PER_PAGE })
+          if (listError) throw listError
+          const found = data?.users?.find(u => u.email?.toLowerCase() === wanted)
+          if (found) return found
+          if (!data?.users || data.users.length < PER_PAGE) break
+        }
       }
       throw err
     }

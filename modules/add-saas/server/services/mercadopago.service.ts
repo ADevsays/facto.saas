@@ -1,33 +1,15 @@
+import { allowFakeProviderKeys } from '../utils/fake-provider-keys'
 import type { PaymentProviderService, ProviderValidationResult } from '~/modules/add-saas/types'
 import { convertToUsd } from '~/server/utils/currency'
+import { classifyMercadoPagoError, collectMercadoPagoPages } from '~/modules/add-saas/utils/mp-pagination'
 
-interface MpResult {
-  auto_recurring: { transaction_amount: number; currency_id: string }
-}
-
-interface MpResponse {
-  results: MpResult[]
-}
-
-async function fetchAllMP(baseUrl: string, headers: Record<string, string>): Promise<any[]> {
-  const allResults: any[] = []
-  let offset = 0
-  const limit = 100
-
-  while (offset < 10000) { // Safety limit
+// Cualquier error HTTP o de red se propaga: nunca se devuelve una lista parcial o vacía que
+// pueda convertirse en un MRR 0 válido.
+function fetchAllMP(baseUrl: string, headers: Record<string, string>): Promise<any[]> {
+  return collectMercadoPagoPages(async (offset, limit) => {
     const sep = baseUrl.includes('?') ? '&' : '?'
-    const url = `${baseUrl}${sep}limit=${limit}&offset=${offset}`
-    const res = await $fetch<any>(url, { headers }).catch(() => null)
-    
-    if (!res || !res.results || !Array.isArray(res.results) || res.results.length === 0) break
-    
-    allResults.push(...res.results)
-    
-    const total = res.paging?.total || 0
-    offset += limit
-    if (offset >= total) break
-  }
-  return allResults
+    return await $fetch<any>(`${baseUrl}${sep}limit=${limit}&offset=${offset}`, { headers })
+  })
 }
 
 export const mercadopagoService: PaymentProviderService = {
@@ -36,7 +18,7 @@ export const mercadopagoService: PaymentProviderService = {
   },
 
   async getMrr(apiKey: string): Promise<ProviderValidationResult> {
-    if (apiKey === 'APP_USR_TEST_FACTO') return { valid: true, mrr: 8400, currency: 'USD' }
+    if (apiKey === 'APP_USR_TEST_FACTO' && allowFakeProviderKeys()) return { valid: true, mrr: 8400, currency: 'USD' }
 
     try {
       const headers = { Authorization: `Bearer ${apiKey}` }
@@ -52,14 +34,12 @@ export const mercadopagoService: PaymentProviderService = {
  
       return { valid: true, mrr: Math.round(mrr), currency: 'USD' }
     } catch (e: unknown) {
-      const status = (e as { response?: { status?: number } })?.response?.status
-      if (status === 401 || status === 403) return { valid: false, mrr: null, currency: 'USD', error: 'invalid_key' }
-      return { valid: false, mrr: null, currency: 'USD', error: 'api_error' }
+      return { valid: false, mrr: null, currency: 'USD', error: classifyMercadoPagoError(e) }
     }
   },
  
   async getHistory(apiKey: string): Promise<any> {
-    if (apiKey === 'APP_USR_TEST_FACTO') {
+    if (apiKey === 'APP_USR_TEST_FACTO' && allowFakeProviderKeys()) {
       const nowSec = Math.floor(Date.now() / 1000)
       const daySec = 24 * 60 * 60
  

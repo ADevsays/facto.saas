@@ -67,6 +67,9 @@ export function useAppSchema() {
           operatingSystem: 'All',
           description: saas.description || saasDescriptionFallback(saas.name || 'this startup'),
           dateModified: saas.updatedAt || saas.publishedAt || undefined,
+          aggregateRating: saas.hunt?.ratingCount > 0 && saas.hunt?.ratingAverage !== null
+            ? { '@type': 'AggregateRating', ratingValue: Number(saas.hunt.ratingAverage), ratingCount: Number(saas.hunt.ratingCount), bestRating: 5, worstRating: 1 }
+            : undefined,
           image: saas.logoUrl || undefined,
           audience: saas.categories?.[0]?.name
             ? { '@type': 'Audience', audienceType: saas.categories[0].name }

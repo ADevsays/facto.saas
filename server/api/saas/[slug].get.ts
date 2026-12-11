@@ -2,8 +2,13 @@ import { supabase } from '~/server/lib/supabase'
 import { checkAndNotifyAchievement } from '~/modules/achievements/server/services/achievements'
 import { getMilestoneBadgeUrl } from '~/modules/achievements/server/const/thresholds'
 import { isViewTrackingEnabled, recordDailyView } from '~/server/lib/dailyViews'
+import { shouldCountProfileView } from '~/server/lib/profileViewRequest'
 import { fetchCachedFinancialSummaries } from '~/server/utils/saas-financials'
 import { getPublicLogoUrl } from '~/server/utils/public-logo'
+import { isHuntEnabled } from '~/modules/hunt/const/config'
+import { getFounderSessionEmail } from '~/modules/add-saas/server/utils/founder-guards'
+import { getHuntActor } from '~/modules/hunt/server/services/actor.service'
+import { isMissingColumn, withoutLongDescription } from '~/modules/hunt/server/utils/schema-compat'
  
 export default defineEventHandler(async (event) => {
   setResponseHeaders(event, {
@@ -14,6 +19,16 @@ export default defineEventHandler(async (event) => {
 
   const slug = getRouterParam(event, 'slug')
   const seoOnly = getQuery(event).seo === '1'
+  const userAgent = getHeader(event, 'user-agent')
+  const founderToken = getCookie(event, 'facto_founder_token') || getHeader(event, 'x-founder-token')
+  const ownerEmail = await getFounderSessionEmail(founderToken)
+  const visibleStatuses = ownerEmail ? ['published', 'pending_review', 'hidden'] : ['published']
+  const countView = isViewTrackingEnabled() && Boolean(userAgent?.trim()) && shouldCountProfileView({
+    'user-agent': getHeader(event, 'user-agent'),
+    purpose: getHeader(event, 'purpose'),
+    'sec-purpose': getHeader(event, 'sec-purpose'),
+    'x-purpose': getHeader(event, 'x-purpose')
+  }, seoOnly)
   if (!slug) {
     throw createError({ statusCode: 400, message: 'Slug is required' })
   }
@@ -25,7 +40,7 @@ export default defineEventHandler(async (event) => {
     const fullRes = await supabase
       .from('saas_entries')
       .select(`
-        id, name, slug, logo_url, website_url, founder_name, founder_id, founder_email, startup_type, is_incognito, mrr, revenue, currency, views, published_at,
+        id, name, slug, logo_url, website_url, founder_name, founder_id, founder_email, status, startup_type, is_incognito, mrr, revenue, currency, views, published_at,
         value_proposition, problem_solved, tech_stack, acquisition_channels, facto_message, faq, github_repo,
         categories!saas_categories ( name, slug ),
         countries!saas_countries ( name, slug, flag, iso_code ),
@@ -34,6 +49,7 @@ export default defineEventHandler(async (event) => {
         saas_achievements ( achievement_type, unlocked_at )
       `)
       .eq('slug', slug)
+      .in('status', visibleStatuses)
       .order('published_at', { ascending: false })
       .limit(1)
       .maybeSingle()
@@ -43,7 +59,7 @@ export default defineEventHandler(async (event) => {
       const showcaseFallbackRes = await supabase
         .from('saas_entries')
         .select(`
-          id, name, slug, logo_url, website_url, founder_name, founder_id, founder_email, startup_type, is_incognito, mrr, revenue, currency, views, published_at,
+          id, name, slug, logo_url, website_url, founder_name, founder_id, founder_email, status, startup_type, is_incognito, mrr, revenue, currency, views, published_at,
           value_proposition, problem_solved, tech_stack, acquisition_channels, facto_message, faq, github_repo,
           categories!saas_categories ( name, slug ),
           countries!saas_countries ( name, slug, flag, iso_code ),
@@ -52,6 +68,7 @@ export default defineEventHandler(async (event) => {
           saas_achievements ( achievement_type, unlocked_at )
         `)
         .eq('slug', slug)
+        .in('status', visibleStatuses)
         .order('published_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -62,7 +79,7 @@ export default defineEventHandler(async (event) => {
         const legacyFallbackRes = await supabase
           .from('saas_entries')
           .select(`
-            id, name, slug, logo_url, website_url, founder_name, founder_id, founder_email, startup_type, is_incognito, mrr, revenue, currency, views, published_at,
+            id, name, slug, logo_url, website_url, founder_name, founder_id, founder_email, status, startup_type, is_incognito, mrr, revenue, currency, views, published_at,
             categories!saas_categories ( name, slug ),
             countries!saas_countries ( name, slug, flag, iso_code ),
             payment_providers ( slug ),
@@ -70,6 +87,7 @@ export default defineEventHandler(async (event) => {
             saas_achievements ( achievement_type, unlocked_at )
           `)
           .eq('slug', slug)
+          .in('status', visibleStatuses)
           .order('published_at', { ascending: false })
           .limit(1)
           .maybeSingle()
@@ -90,29 +108,37 @@ export default defineEventHandler(async (event) => {
     }
  
   if (dbEntry) {
-    const nextViews = (Number(dbEntry.views) || 0) + 1
-    if (isViewTrackingEnabled() && !seoOnly) {
-      supabase
-        .from('saas_entries')
-        .update({ views: nextViews })
-        .eq('id', dbEntry.id)
-        .then(() => {})
+    const isOwner = Boolean(ownerEmail && dbEntry.founder_email && String(dbEntry.founder_email).trim().toLowerCase() === ownerEmail)
+    if (dbEntry.status !== 'published' && !isOwner) {
+      throw createError({ statusCode: 404, message: 'SaaS not found' })
+    }
 
-      recordDailyView().catch(() => {})
+    let nextViews = Number(dbEntry.views) || 0
+    if (countView && dbEntry.status === 'published') {
+      const { data: updatedViews, error: viewsError } = await supabase
+        .rpc('increment_saas_entry_views', { p_saas_id: dbEntry.id })
 
-      const referer = getHeader(event, 'referer') || ''
-      const isEn = referer.includes('/en/') || (getHeader(event, 'accept-language')?.toLowerCase().startsWith('en') ?? false)
-      const lang: 'es' | 'en' = isEn ? 'en' : 'es'
+      if (!viewsError && updatedViews !== null && Number.isFinite(Number(updatedViews))) {
+        nextViews = Number(updatedViews)
+      }
 
-      checkAndNotifyAchievement({
-        saasId: dbEntry.id,
-        saasName: dbEntry.name || 'Tu SaaS',
-        saasLogoUrl: dbEntry.logo_url,
-        founderEmail: dbEntry.founder_email,
-        saasSlug: slug,
-        currentViews: nextViews,
-        lang
-      })
+      if (nextViews > (Number(dbEntry.views) || 0)) {
+        recordDailyView().catch(() => {})
+
+        const referer = getHeader(event, 'referer') || ''
+        const isEn = referer.includes('/en/') || (getHeader(event, 'accept-language')?.toLowerCase().startsWith('en') ?? false)
+        const lang: 'es' | 'en' = isEn ? 'en' : 'es'
+
+        checkAndNotifyAchievement({
+          saasId: dbEntry.id,
+          saasName: dbEntry.name || 'Tu SaaS',
+          saasLogoUrl: dbEntry.logo_url,
+          founderEmail: dbEntry.founder_email,
+          saasSlug: slug,
+          currentViews: nextViews,
+          lang
+        })
+      }
     }
  
     const providerSlug = (dbEntry.payment_providers as any)?.slug
@@ -158,28 +184,29 @@ export default defineEventHandler(async (event) => {
 
     const countryData = (dbEntry.countries as any[])?.[0] || null
     const isGlobal = !countryData || countryData.slug === 'global' || countryData.iso_code === 'un'
+    const masked = (dbEntry.is_incognito === true || dbEntry.is_incognito === 'true') && !isOwner
 
     const result = {
       id: dbEntry.id,
-      name: dbEntry.name,
+      name: masked ? 'Startup incógnita' : dbEntry.name,
       slug: dbEntry.slug,
-      logoUrl: getPublicLogoUrl(dbEntry.logo_url),
-      websiteUrl: dbEntry.website_url,
-      founderName: dbEntry.founder_name,
-      founderId: dbEntry.founder_id,
+      logoUrl: masked ? null : getPublicLogoUrl(dbEntry.logo_url),
+      websiteUrl: masked ? null : dbEntry.website_url,
+      founderName: masked ? null : dbEntry.founder_name,
+      founderId: masked ? null : dbEntry.founder_id,
       hasFounderEmail: !!dbEntry.founder_email,
       description: dbEntry.startup_type || `Detalle de ${dbEntry.name || 'SaaS'}.`,
       isIncognito: dbEntry.is_incognito === true || dbEntry.is_incognito === 'true',
-      mrr: mrrVal,
+      mrr: masked ? null : mrrVal,
       currency: dbEntry.currency,
       category: (dbEntry.categories as any[])?.[0]?.name ?? 'Software',
       categorySlug: (dbEntry.categories as any[])?.[0]?.slug ?? 'software',
       categories: dbEntry.categories || [],
       provider: providerSlug ?? null,
-      views: isViewTrackingEnabled() && !seoOnly ? nextViews : Number(dbEntry.views) || 0,
+      views: masked ? null : nextViews,
       publishedAt: dbEntry.published_at,
       updatedAt: dbEntry.published_at,
-      allTimeRevenue: allTimeRev,
+      allTimeRevenue: masked ? null : allTimeRev,
       country: isGlobal ? 'Global' : (countryData?.name || 'Global'),
       countrySlug: isGlobal ? 'global' : (countryData?.slug || 'global'),
       countryFlag: isGlobal ? 'global' : (countryData?.iso_code || 'global'),
@@ -196,7 +223,33 @@ export default defineEventHandler(async (event) => {
       faq: Array.isArray(dbEntry.faq) ? dbEntry.faq : [],
       githubRepo: dbEntry.github_repo || null,
       latestMilestone: null as number | null,
-      latestMilestoneBadgeUrl: null as string | null
+      latestMilestoneBadgeUrl: null as string | null,
+      hunt: null as null | { entryId: string; tagline: string; score: number; upvotes: number; downvotes: number; viewerVote: -1 | 0 | 1; ratingAverage: number | null; ratingCount: number; commentsCount: number; hasDetails: boolean }
+    }
+
+    if (isHuntEnabled() && !result.isIncognito) {
+      try {
+        const huntColumns = 'id,tagline,long_description,vote_score,upvotes_count,downvotes_count,rating_average,rating_count,comments_count'
+        let { data: huntEntry, error: huntError } = await supabase.from('hunt_entries').select(huntColumns).eq('saas_id', dbEntry.id).eq('status', 'published').maybeSingle()
+        if (isMissingColumn(huntError)) ({ data: huntEntry, error: huntError } = await supabase.from('hunt_entries').select(withoutLongDescription(huntColumns)).eq('saas_id', dbEntry.id).eq('status', 'published').maybeSingle() as any)
+        if (huntEntry) {
+          const actorId = await getHuntActor(event)
+          const { data: vote } = actorId
+            ? await supabase.from('hunt_votes').select('value').eq('entry_id', huntEntry.id).eq('actor_id', actorId).maybeSingle()
+            : { data: null }
+          // Solo indica si habrá descripción detallada o capturas, para reservar la altura del bloque sin CLS.
+          const { count: mediaCount } = await supabase.from('hunt_media').select('id', { count: 'exact', head: true }).eq('entry_id', huntEntry.id)
+          result.hunt = {
+            entryId: huntEntry.id, tagline: huntEntry.tagline, score: huntEntry.vote_score,
+            upvotes: huntEntry.upvotes_count, downvotes: huntEntry.downvotes_count,
+            viewerVote: vote?.value || 0, ratingAverage: huntEntry.rating_average === null ? null : Number(huntEntry.rating_average),
+            ratingCount: huntEntry.rating_count, commentsCount: huntEntry.comments_count,
+            hasDetails: Boolean((huntEntry as { long_description?: string | null }).long_description?.trim()) || (mediaCount || 0) > 0
+          }
+        }
+      } catch {
+        result.hunt = null
+      }
     }
 
     const achievements = Array.isArray(dbEntry.saas_achievements) ? dbEntry.saas_achievements : []
@@ -210,7 +263,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const founderData = Array.isArray(dbEntry.founder) ? dbEntry.founder[0] : dbEntry.founder
-    if (founderData) {
+    if (founderData && !masked) {
       result.founderAvatar = founderData.avatar_url || null
       result.founderBio = founderData.bio || null
       result.founderSocials = {

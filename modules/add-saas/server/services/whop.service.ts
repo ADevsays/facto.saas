@@ -1,3 +1,4 @@
+import { allowFakeProviderKeys } from '../utils/fake-provider-keys'
 import type { PaymentProviderService, ProviderValidationResult } from '~/modules/add-saas/types'
 import { convertToUsd } from '~/server/utils/currency'
 
@@ -147,7 +148,7 @@ export const whopService: PaymentProviderService = {
   },
 
   async getMrr(rawKey: string): Promise<ProviderValidationResult> {
-    if (rawKey === 'whop_test_facto') return getMockMrr()
+    if (rawKey === 'whop_test_facto' && allowFakeProviderKeys()) return getMockMrr()
 
     const parsed = parseWhopKey(rawKey)
     if (!parsed) return { valid: false, mrr: null, currency: 'USD', error: 'invalid_key' }
@@ -161,9 +162,8 @@ export const whopService: PaymentProviderService = {
         fetchWhopMemberships(companyId, headers)
       ])
 
-      const activeMemberships = memberships.filter(m => 
-        m.status === 'active' || m.status === 'trialing' || (!m.canceled_at && m.status !== 'canceled')
-      )
+      // Solo membresías que pagan: sin pruebas ni estados desconocidos (expired, past_due…) contados como MRR
+      const activeMemberships = memberships.filter(m => m.status === 'active' || m.status === 'valid')
       
       let mrr = 0
       for (const m of activeMemberships) {
@@ -180,7 +180,7 @@ export const whopService: PaymentProviderService = {
   },
 
   async getHistory(rawKey: string): Promise<any> {
-    if (rawKey === 'whop_test_facto') return getMockHistory()
+    if (rawKey === 'whop_test_facto' && allowFakeProviderKeys()) return getMockHistory()
 
     const parsed = parseWhopKey(rawKey)
     if (!parsed) return null

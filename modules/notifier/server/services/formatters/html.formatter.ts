@@ -61,7 +61,9 @@ export function formatInteger(val: number | null | undefined): string {
  * Formats date into Spanish short month (e.g. "28 sep").
  */
 export function formatDateSpanish(dateInput: Date | string, timezone = NOTIFIER_CONFIG.defaultTimezone): string {
-  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput
+  const d = typeof dateInput === 'string'
+    ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateInput) ? `${dateInput}T12:00:00Z` : dateInput)
+    : dateInput
   return new Intl.DateTimeFormat('es-ES', {
     day: 'numeric',
     month: 'short',
@@ -88,35 +90,54 @@ export function buildUtmLink(path: string, campaign: string, label: string): str
  * Splits a long HTML message into valid chunks <= maxLength (4096)
  * splitting along section/line boundaries without breaking tags.
  */
+// Límite práctico para Telegram (4096) con margen para entidades HTML.
+export const TELEGRAM_TEXT_LIMIT = 4000
+
+// Parte una línea demasiado larga en trozos ≤ maxLength, cortando en espacio cuando se puede.
+function splitLongLine(line: string, maxLength: number): string[] {
+  const pieces: string[] = []
+  let rest = line
+  while (rest.length > maxLength) {
+    let cut = rest.lastIndexOf(' ', maxLength)
+    if (cut <= 0) cut = maxLength
+    pieces.push(rest.slice(0, cut))
+    rest = rest.slice(cut).replace(/^ /, '')
+  }
+  if (rest) pieces.push(rest)
+  return pieces
+}
+
 export function splitMessageIntoChunks(text: string, maxLength: number = NOTIFIER_CONFIG.maxMessageLength): string[] {
-  if (text.length <= maxLength) return [text]
+  const limit = Math.max(1, Math.min(maxLength, TELEGRAM_TEXT_LIMIT))
+  if (text.length <= limit) return [text]
 
   const chunks: string[] = []
-  const paragraphs = text.split('\n\n')
   let currentChunk = ''
 
-  for (const para of paragraphs) {
+  for (const para of text.split('\n\n')) {
     const candidate = currentChunk ? `${currentChunk}\n\n${para}` : para
-    if (candidate.length <= maxLength) {
+    if (candidate.length <= limit) {
       currentChunk = candidate
-    } else {
-      if (currentChunk) {
-        chunks.push(currentChunk)
-        currentChunk = ''
-      }
-      if (para.length <= maxLength) {
-        currentChunk = para
-      } else {
-        // Line-by-line fallback if a single paragraph is too large
-        const lines = para.split('\n')
-        for (const line of lines) {
-          const lineCandidate = currentChunk ? `${currentChunk}\n${line}` : line
-          if (lineCandidate.length <= maxLength) {
-            currentChunk = lineCandidate
-          } else {
-            if (currentChunk) chunks.push(currentChunk)
-            currentChunk = line
-          }
+      continue
+    }
+    if (currentChunk) {
+      chunks.push(currentChunk)
+      currentChunk = ''
+    }
+    if (para.length <= limit) {
+      currentChunk = para
+      continue
+    }
+    // Párrafo demasiado grande: por líneas, y cada línea que aún exceda se parte.
+    for (const rawLine of para.split('\n')) {
+      const pieces = rawLine.length <= limit ? [rawLine] : splitLongLine(rawLine, limit)
+      for (const line of pieces) {
+        const lineCandidate = currentChunk ? `${currentChunk}\n${line}` : line
+        if (lineCandidate.length <= limit) {
+          currentChunk = lineCandidate
+        } else {
+          if (currentChunk) chunks.push(currentChunk)
+          currentChunk = line
         }
       }
     }

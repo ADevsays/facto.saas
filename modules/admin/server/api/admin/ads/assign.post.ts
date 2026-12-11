@@ -1,5 +1,6 @@
 import { adsService } from '~/modules/ads/server/services/ads'
 import type { AdminAssignAdPayload } from '~/modules/ads/types'
+import { AD_SLOT_COUNT } from '~/modules/ads/const/slots'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody<AdminAssignAdPayload>(event)
@@ -8,7 +9,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Missing required fields (position, name, url)' })
   }
 
-  const slotNumber = Math.max(1, Math.min(20, Math.floor(body.position)))
+  const slotNumber = Math.max(1, Math.min(AD_SLOT_COUNT, Math.floor(body.position)))
   const price = body.price !== undefined && body.price > 0 ? body.price : 1
 
   const ad = await adsService.claimSlot({

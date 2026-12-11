@@ -53,6 +53,7 @@ onMounted(() => {
             <h4 class="font-medium text-white tracking-widest uppercase text-xs text-left mb-1">{{ t('footer.platform') }}</h4>
             <NuxtLink :to="localePath('/info')" class="text-neutral-400 hover:text-[#00D4FF] transition-colors text-[13px] font-light">{{ t('footer.about') }}</NuxtLink>
             <NuxtLink :to="localePath('/ranking')" class="text-neutral-400 hover:text-[#00D4FF] transition-colors text-[13px] font-light">Ranking</NuxtLink>
+            <NuxtLink :to="localePath('/hunt')" class="text-neutral-400 hover:text-[#00D4FF] transition-colors text-[13px] font-light">Hunt</NuxtLink>
             <NuxtLink :to="localePath('/stats')" class="text-neutral-400 hover:text-[#00D4FF] transition-colors text-[13px] font-light">Estadísticas</NuxtLink>
             <NuxtLink :to="localePath('/metodologia')" class="text-neutral-400 hover:text-[#00D4FF] transition-colors text-[13px] font-light">Metodología</NuxtLink>
             <NuxtLink :to="localePath(ROUTES.COUNTRY)" class="text-neutral-400 hover:text-[#00D4FF] transition-colors text-[13px] font-light">{{ t('footer.world') }}</NuxtLink>

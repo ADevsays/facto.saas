@@ -1,7 +1,8 @@
 import posthog from 'posthog-js'
 import type { PostHog, PostHogInterface } from 'posthog-js'
+import { stripSensitiveParams, stripSensitiveQueryFromUrl } from '~/utils/sensitiveQuery'
 
-export default defineNuxtPlugin((nuxtApp) => {
+export default defineNuxtPlugin(async (nuxtApp) => {
   const runtimeConfig = useRuntimeConfig()
   const { publicKey, host, posthogDefaults } = runtimeConfig.public.posthog
 
@@ -19,12 +20,26 @@ export default defineNuxtPlugin((nuxtApp) => {
     return
   }
 
+  // Esperar la primera navegación de vue-router, luego quitar ?token/ad_setup/slot antes de que PostHog capture la página.
+  await useRouter().isReady()
+  stripSensitiveQueryFromUrl()
+
   const posthogClient = posthog.init(publicKey, {
     api_host: host,
     ui_host: 'https://us.posthog.com',
     defaults: posthogDefaults as any,
     // Join browser and Nuxt API captures to the same authenticated session.
     tracing_headers: [window.location.hostname],
+    sanitize_properties: (properties) => {
+      if (typeof properties.$current_url === 'string') {
+        try {
+          properties.$current_url = stripSensitiveParams(properties.$current_url)
+        } catch {
+          delete properties.$current_url
+        }
+      }
+      return properties
+    },
     loaded: (client: PostHogInterface) => {
       if (import.meta.dev) client.debug()
     }

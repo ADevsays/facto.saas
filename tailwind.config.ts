@@ -15,6 +15,7 @@ export default <Partial<Config>>{
           dark: '#030305',
           card: 'rgba(255, 255, 255, 0.04)',
           'card-hover': 'rgba(255, 255, 255, 0.07)',
+          'home-card': 'rgba(255, 255, 255, 0.108)',
           elevated: '#131316',
           'elevated-hover': '#1a1a1e',
           contrast: '#1a1d28',

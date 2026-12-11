@@ -7,7 +7,7 @@ defineProps<{
 </script>
 
 <template>
-  <div :class="['flex items-center justify-center', fullWidth ? 'w-full !my-0' : 'mt-10 mb-10 md:mt-12 md:mb-16']">
+  <div :class="['flex items-center justify-center', fullWidth ? 'w-full !my-0' : 'mt-[21px] mb-4 md:mt-[29px] md:mb-8']">
     <MrrInputSection :full-width="fullWidth" />
   </div>
 </template>

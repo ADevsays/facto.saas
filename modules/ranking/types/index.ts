@@ -8,6 +8,7 @@ export interface SaasListItem {
   logoUrl: string | null
   websiteUrl: string | null
   founderName: string | null
+  founderAvatarUrl?: string | null
   description?: string | null
   isIncognito: boolean
   mrr: number | null
@@ -28,6 +29,9 @@ export interface SaasListState {
   error: string | null
   rankingLoaded: number
   rankingExhausted: boolean
+  // Cursor de /ranking: fase y offset de BD dentro de esa fase (lo fija el servidor).
+  rankingPhase: 'revenue' | 'views'
+  rankingNextOffset: number
 }
 
 export interface ListQueryParams {
@@ -40,6 +44,7 @@ export interface ListQueryParams {
   limit?: number
   offset?: number
   excludeIncognito?: boolean
+  onlyWithRevenue?: boolean
 }
 
 export interface CountryLeaderboardItem {

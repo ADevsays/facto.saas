@@ -47,7 +47,7 @@ export class AntiSpamService {
     timezone = NOTIFIER_CONFIG.defaultTimezone
   ): AntiSpamDecision {
     // 1. Daily digest is always allowed at its scheduled execution
-    if (event.eventType === 'digest') {
+    if (event.eventType === 'digest' || event.eventType === 'hunt_weekly_recap') {
       return { allowed: true }
     }
 

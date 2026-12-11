@@ -1,3 +1,4 @@
+import { allowFakeProviderKeys } from '../utils/fake-provider-keys'
 import crypto from 'node:crypto'
 import type { PaymentProviderService, ProviderValidationResult } from '~/modules/add-saas/types'
 
@@ -100,7 +101,7 @@ function monthlyFactor(interval: string, frequency: number): number {
 }
 
 async function conektaHistory(key: string) {
-  if (key === 'conekta_empty_facto') return { subscriptions: [], charges: [] }
+  if (key === 'conekta_empty_facto' && allowFakeProviderKeys()) return { subscriptions: [], charges: [] }
   const [orders, customers] = await Promise.all([
     fetchConektaOrders(key),
     fetchConektaList(key, 'https://api.conekta.io/customers?limit=250'),
@@ -181,8 +182,8 @@ async function conektaHistory(key: string) {
 
 export const conektaService: PaymentProviderService = {
   async validate(key) {
-    if (key === 'conekta_test_facto') return { valid: true, mrr: 125, currency: 'USD' }
-    if (key === 'conekta_empty_facto') return { valid: true, mrr: 0, currency: 'USD' }
+    if (key === 'conekta_test_facto' && allowFakeProviderKeys()) return { valid: true, mrr: 125, currency: 'USD' }
+    if (key === 'conekta_empty_facto' && allowFakeProviderKeys()) return { valid: true, mrr: 0, currency: 'USD' }
     try {
       const history = await conektaHistory(requiredString(key, 'private API key'))
       const mrr = history.subscriptions ? history.subscriptions.reduce((sum, subscription) => sum + subscription.mrr, 0) : null
@@ -190,5 +191,5 @@ export const conektaService: PaymentProviderService = {
     } catch (e) { return providerError(e) }
   },
   async getMrr(key) { return this.validate(key) },
-  async getHistory(key) { return key === 'conekta_test_facto' ? { subscriptions: [], charges: [] } : conektaHistory(requiredString(key, 'private API key')) },
+  async getHistory(key) { return key === 'conekta_test_facto' && allowFakeProviderKeys() ? { subscriptions: [], charges: [] } : conektaHistory(requiredString(key, 'private API key')) },
 }

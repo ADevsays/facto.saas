@@ -1,6 +1,21 @@
+// Owner/repo de GitHub: solo caracteres seguros; rechaza '.' y '..' (evita traversal en la URL).
+const GH_SEGMENT_RE = /^[A-Za-z0-9_.-]{1,100}$/
+function isSafeGithubSegment(value: string): boolean {
+  return GH_SEGMENT_RE.test(value) && value !== '.' && value !== '..'
+}
+
+function singleStringQuery(value: unknown): string | null {
+  if (value === undefined || value === null) return ''
+  return typeof value === 'string' ? value : null
+}
+
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
-  let rawRepo = (query.repo as string || '').trim()
+  const rawInput = singleStringQuery(query.repo)
+  if (rawInput === null) {
+    throw createError({ statusCode: 400, statusMessage: 'Parámetro repo inválido' })
+  }
+  let rawRepo = rawInput.trim()
   
   // Limpiar URL completa si el usuario la pegó
   rawRepo = rawRepo
@@ -10,10 +25,10 @@ export default defineEventHandler(async (event) => {
     .replace(/^\/+|\/+$/g, '')
 
   const parts = rawRepo.split('/')
-  if (parts.length < 2 || !parts[0] || !parts[1]) {
-    throw createError({ statusCode: 400, message: 'Valid GitHub repository (owner/repo) is required' })
+  if (parts.length !== 2 || !isSafeGithubSegment(parts[0]) || !isSafeGithubSegment(parts[1])) {
+    throw createError({ statusCode: 400, statusMessage: 'Valid GitHub repository (owner/repo) is required' })
   }
-  const repo = `${parts[0].trim()}/${parts[1].trim()}`
+  const repo = `${parts[0]}/${parts[1]}`.toLowerCase()
 
   const cacheKey = `github:commits:${repo}`
   const storage = useStorage('cache')
@@ -32,7 +47,8 @@ export default defineEventHandler(async (event) => {
       'Accept': 'application/vnd.github.v3+json'
     }
 
-    const token = (query.token as string)?.trim() || process.env.GITHUB_TOKEN
+    // Solo el token del servidor: el cliente no puede aportar credenciales.
+    const token = process.env.GITHUB_TOKEN
     if (token) {
       headers['Authorization'] = `Bearer ${token}`
     }
@@ -63,7 +79,7 @@ export default defineEventHandler(async (event) => {
 
     await storage.setItem(cacheKey, { commits, timestamp: Date.now() })
     return { commits, repo, status: 'synced' }
-  } catch (error) {
+  } catch {
     return { commits: cached?.commits || [], repo, status: 'timeout' }
   }
 })

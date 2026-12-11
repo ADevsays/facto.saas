@@ -19,6 +19,8 @@ export interface PaymentProviderService {
 }
 
 export interface SaasSubmission {
+  source?: 'default' | 'hunt'
+  hunt?: { tagline: string; longDescription?: string | null }
   id?: string
   name: string
   logoUrl?: string

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { Analytics } from '@vercel/analytics/nuxt'
 import AdsBandSection from '~/modules/ads/sections/AdsBandSection.vue'
+import AdsRightRailSection from '~/modules/ads/sections/AdsRightRailSection.vue'
 import AdsBandBottomSection from '~/modules/ads/sections/AdsBandBottomSection.vue'
 import AddSaasModal from '~/modules/add-saas/components/AddSaasModal.vue'
 import AddAdModal from '~/modules/ads/components/AddAdModal.vue'
-import AdAuctionListModal from '~/modules/ads/components/AdAuctionListModal.vue'
 import AdFreeModal from '~/modules/ads/components/AdFreeModal.vue'
 import OtpModal from '~/components/OtpModal.vue'
 import TelegramPopup from '~/components/TelegramPopup.vue'
@@ -13,9 +13,11 @@ import { useAddAdModal } from '~/composables/useAddAdModal'
 import { useLanguage } from '~/composables/useLanguage'
 import { useAdPreferences } from '~/composables/useAdPreferences'
 import { useLoginModal } from '~/composables/useLoginModal'
+import { parseAdSlotParam } from '~/utils/sensitiveQuery'
 
 const route = useRoute()
 const isInfoPage = computed(() => route.path === '/info')
+const isHome = computed(() => route.path === '/' || /^\/en\/?$/.test(route.path))
 
 useHead({
   script: [
@@ -31,7 +33,7 @@ watch(() => route.fullPath, () => {
   }
 })
 
-const { openForSetup, openAuctionList } = useAddAdModal()
+const { openForSetup, openCta } = useAddAdModal()
 const { detectLanguage } = useLanguage()
 const { showAds, checkPreferences } = useAdPreferences()
 const { open: openLoginModal } = useLoginModal()
@@ -59,7 +61,7 @@ onMounted(async () => {
   checkLoginQuery()
 
   if (route.query.action === 'buy_ad' || route.query.buy_ad === 'true') {
-    openAuctionList()
+    openCta('url_action')
     if (typeof window !== 'undefined') {
       const nextQuery = { ...route.query }
       delete nextQuery.action
@@ -71,12 +73,12 @@ onMounted(async () => {
   }
 
   if (route.query.ad_setup === 'true') {
-    const slot = route.query.slot ? Number(route.query.slot) : undefined
+    const slot = parseAdSlotParam(route.query.slot)
     const token = typeof route.query.token === 'string' ? route.query.token : undefined
     openForSetup(slot, token)
 
     if (typeof window !== 'undefined') {
-      window.history.replaceState({}, document.title, window.location.pathname)
+      window.history.replaceState(window.history.state, document.title, window.location.pathname)
     }
   }
 })
@@ -87,22 +89,49 @@ watch(() => route.query.login, () => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#030305] text-white font-sans selection:bg-cyan-500/30 pb-16 md:pb-0 [overflow-anchor:none]">
+  <div class="relative min-h-screen bg-[#030305] text-white font-sans selection:bg-cyan-500/30 [overflow-anchor:none]">
+    <NuxtLoadingIndicator color="#00D4FF" :height="2" :throttle="150" />
     <AdsBandSection v-if="!isInfoPage && showAds" />
-    <slot />
+    <div :class="{ 'page-with-ad-rails': !isInfoPage && showAds }">
+      <slot />
+      <!-- Columna derecha: rail fijo en xl; en móvil/tablet fluye aquí, antes del footer -->
+      <AdsRightRailSection v-if="!isInfoPage && showAds" variant="rail" />
+      <!-- Móvil/tablet: bloque en el flujo, antes del footer. En la home lo monta la propia vista, entre ranking y categorías. -->
+      <div v-if="!isInfoPage && showAds && !isHome" class="xl:hidden px-4 sm:px-6 pt-4">
+        <AdsRightRailSection variant="inline" />
+      </div>
+      <GlobalFooter v-if="!isInfoPage" />
+    </div>
+    <AdsBandBottomSection v-if="!isInfoPage && showAds" />
     <Analytics />
     <AddSaasModal />
     <AddAdModal />
-    <AdAuctionListModal />
     <OtpModal />
     <AdFreeModal />
     <TelegramPopup />
-    <AdsBandBottomSection v-if="!isInfoPage && showAds" />
-    <GlobalFooter v-if="!isInfoPage" />
   </div>
 </template>
 
 <style>
+:root {
+  --ad-rail-width: 16.4vw;
+  --right-rail-width: 17.22vw; /* 16.4vw + 5% */
+}
+@media (max-width: 1279px) {
+  .page-with-ad-rails { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (min-width: 1280px) {
+  .page-with-ad-rails {
+    margin-left: var(--ad-rail-width);
+    margin-right: var(--right-rail-width);
+    min-width: 0;
+    padding-inline: calc((100% - var(--ad-rail-width) - var(--right-rail-width)) * 0.003);
+  }
+  .page-with-ad-rails .max-w-5xl {
+    max-width: 100%;
+  }
+}
+
 /* Reset global y transiciones base */
 html, body {
   margin: 0;
