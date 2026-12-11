@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, CalendarDays, Rocket } from 'lucide-vue-next'
+import { ArrowRight, CalendarDays } from 'lucide-vue-next'
 import HuntCard from '../components/HuntCard.vue'
 import { isHuntAlreadyVoted, useHuntVote } from '../composables/useHuntVote'
 import { useHuntViewerVotes } from '../composables/useHuntViewerVotes'
@@ -82,15 +82,14 @@ async function onVote(item: HuntListItem, value: HuntVoteValue) {
         <ArrowRight :size="14" class="transition-transform group-hover:translate-x-0.5" />
       </NuxtLink>
     </div>
-    <div v-if="isEmpty" class="rounded-2xl border border-dashed border-white/15 bg-surface-elevated p-6 sm:p-8 text-center" data-hunt-latest-empty>
-      <Rocket :size="22" class="mx-auto text-[#00D4FF]" />
-      <h3 class="mt-3 font-serif text-lg text-white">{{ t?.latest_empty_title }}</h3>
-      <p class="mx-auto mt-2 max-w-md text-sm text-neutral-400">{{ t?.latest_empty_desc }}</p>
-      <div class="mt-5 flex flex-wrap items-center justify-center gap-3">
-        <NuxtLink :to="localePath('/hunt/submit')" class="rounded-full bg-[#00D4FF] px-5 py-2 text-sm font-semibold text-black transition hover:bg-white">{{ t?.launch_input_cta }}</NuxtLink>
-        <NuxtLink :to="localePath('/hunt')" class="text-sm text-neutral-300 underline-offset-4 transition hover:text-white hover:underline">{{ t?.latest_view_hunt }}</NuxtLink>
-      </div>
-    </div>
+    <!-- Vacío: mismo estilo que el vacío de /hunt; invita a ir a Hunt a lanzar la primera -->
+    <NuxtLink v-if="isEmpty" :to="localePath('/hunt')" class="group block rounded-3xl border border-white/10 bg-[#131316] p-10 sm:p-14 text-center transition-colors duration-500 hover:border-white/20" data-hunt-latest-empty>
+      <p class="text-sm font-extralight tracking-[0.04em] text-neutral-400">{{ t?.latest_empty_desc }}</p>
+      <span class="mt-4 inline-flex items-center gap-1.5 text-[10px] font-sans font-bold uppercase tracking-[0.14em] text-[#00D4FF] transition-colors group-hover:text-white">
+        {{ t?.latest_view_hunt }}
+        <ArrowRight :size="12" class="transition-transform duration-300 group-hover:translate-x-0.5" />
+      </span>
+    </NuxtLink>
     <div v-else class="space-y-[14px]">
       <HuntCard v-for="(item, index) in items" :key="item.entryId" :item="item" :accent="accentFor(index)" :pending="pending === item.entryId" @vote="onVote(item, $event)" />
     </div>

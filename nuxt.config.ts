@@ -111,7 +111,6 @@ export default defineNuxtConfig({
     '/hunt': { headers: dynamicPageHeaders },
     '/hunt/all': { headers: dynamicPageHeaders },
     '/hunt/og/**': { sitemap: false, headers: { ...dynamicPageHeaders, 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
-    '/hunt/submit': { sitemap: false, headers: { ...dynamicPageHeaders, 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     '/en': { headers: dynamicPageHeaders },
     '/en/stats': { headers: dynamicPageHeaders },
     '/en/saas': { headers: dynamicPageHeaders },
@@ -125,7 +124,6 @@ export default defineNuxtConfig({
     '/en/hunt': { headers: dynamicPageHeaders },
     '/en/hunt/all': { headers: dynamicPageHeaders },
     '/en/hunt/og/**': { sitemap: false, headers: { ...dynamicPageHeaders, 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
-    '/en/hunt/submit': { sitemap: false, headers: { ...dynamicPageHeaders, 'X-Robots-Tag': 'noindex, nofollow, noarchive' } },
     '/dashboard/**': {
       ssr: false,
       sitemap: false,

@@ -206,7 +206,6 @@
   "stats_rail_hunt_week": "Launches this week",
   "stats_rail_revenue_hint": "Verified revenue (Stripe and connected gateways)",
   "latest_view_hunt": "Go to Hunt",
-  "latest_empty_title": "No launches yet",
-  "latest_empty_desc": "Launch your startup on Facto Hunt: it's free, the community votes and the best of the week gets featured.",
+  "latest_empty_desc": "No launches yet. Launch the first startup on Hunt.",
   "week_first_launch": "Be the first to launch this week"
 }
