@@ -80,8 +80,8 @@ export function diffStateSignals(baseline: SystemSnapshotState | null, current: 
   if (!baseline) return { newStartups: 0, top10Changes: 0, globalRevenueJump: false }
   const prevIds = new Set(baseline.ranking.map(s => s.id))
   const newStartups = current.ranking.filter(s => !prevIds.has(s.id)).length
-  const prevTop10 = new Set(baseline.ranking.filter(s => s.rank <= 10).map(s => s.id))
-  const top10Changes = current.ranking.filter(s => s.rank <= 10 && !prevTop10.has(s.id)).length
+  const prevTop10 = new Set(baseline.ranking.filter(s => s.rank !== undefined && s.rank <= 10).map(s => s.id))
+  const top10Changes = current.ranking.filter(s => s.rank !== undefined && s.rank <= 10 && !prevTop10.has(s.id)).length
   const prevRev = baseline.global.totalRevenue || 0
   const globalRevenueJump = prevRev > 0 && (current.global.totalRevenue - prevRev) / prevRev >= DIGEST_SCHEDULER_CONFIG.globalRevenueJumpRatio
   return { newStartups, top10Changes, globalRevenueJump }

@@ -148,7 +148,7 @@ test('already_voted has a localized ES and EN message shown in the list', () => 
   assert.equal((es as Record<string, string>).vote_already_voted, 'Ya votaste este lanzamiento desde este dispositivo.')
   assert.match((en as Record<string, string>).vote_already_voted, /this device/)
   assert.match(list, /isAlreadyVoted\(failure\)/)
-  assert.match(list, /t\?\.vote_already_voted/)
+  assert.match(list, /t\.value\?\.vote_already_voted/)
 })
 
 test('my-votes is private, no-store, per-visitor, and never creates an actor or touches the DB without valid ids', () => {
@@ -174,7 +174,7 @@ test('latest stays CDN-cacheable and identical for every visitor; viewer state c
   const sectionCode = section.replace(/\/\/.*$/gm, '')
   assert.equal((sectionCode.match(/\/api\/hunt\/my-votes/g) || []).length, 1, 'one request per list load, not per item')
   assert.match(section, /isHuntAlreadyVoted/)
-  assert.match(section, /t\?\.vote_already_voted/)
+  assert.match(section, /t\.value\?\.vote_already_voted/)
 })
 
 test('shared viewer votes: confirmed votes are remembered and applied by both the home and /hunt sections', () => {

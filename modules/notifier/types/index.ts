@@ -169,7 +169,8 @@ export interface StartupSnapshotItem {
   views: number
   publishedAt: string
   isIncognito: boolean
-  rank: number
+  /** Sin posición para startups en incógnito: no cuentan en el ranking. */
+  rank?: number
   hasVerifiedHistory: boolean
   chargesCount: number
   subscriptionsCount: number

@@ -200,7 +200,7 @@ async function handleClaim() {
 
     <!-- Con Hunt: trayectoria, recuadro (cabecera, descripción, capturas y comentarios), propuesta y resto, repositorio, fundador y preguntas. -->
     <template v-if="saas.hunt && huntProfile">
-      <HuntDescriptionSection :name="saas.name" :logo-url="saas.logoUrl" :website-url="saas.websiteUrl" :tagline="saas.hunt.tagline" :launch-date="huntProfile.data.value?.launchDate" :long-description="huntProfile.data.value?.longDescription" :media="huntProfile.data.value?.media" :pending="huntProfile.pending.value" :expected="saas.hunt.hasDetails ?? false">
+      <HuntDescriptionSection :name="saas.name || ''" :logo-url="saas.logoUrl" :website-url="saas.websiteUrl" :tagline="saas.hunt.tagline" :launch-date="huntProfile.data.value?.launchDate" :long-description="huntProfile.data.value?.longDescription" :media="huntProfile.data.value?.media" :pending="huntProfile.pending.value" :expected="saas.hunt.hasDetails ?? false">
         <HuntProfileSection :summary="saas.hunt" :data="huntProfile.data.value" :pending="huntProfile.pending.value" :error="huntProfile.error.value" :refresh="huntProfile.refresh" />
       </HuntDescriptionSection>
       <BentoFeaturesSection part="cards" :saas="saas" />

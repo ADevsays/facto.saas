@@ -17,7 +17,8 @@ export default defineNuxtPlugin(async (nuxtApp) => {
       }
     }
 
-    return
+    // Sin PostHog configurado: $posthog queda sin definir (los llamadores usan $posthog?.).
+    return { provide: { posthog: undefined as unknown as PostHog } }
   }
 
   // Esperar la primera navegación de vue-router, luego quitar ?token/ad_setup/slot antes de que PostHog capture la página.

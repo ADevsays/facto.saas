@@ -64,7 +64,7 @@ async function onVote(item: HuntListItem, value: HuntVoteValue) {
   } catch (failure) {
     // El voto optimista ya se revirtió en useHuntVote; aquí solo se explica el motivo.
     if (isHuntAlreadyVoted(failure)) {
-      voteNotice.value = t?.vote_already_voted || ''
+      voteNotice.value = t.value?.vote_already_voted || ''
     }
   }
 }

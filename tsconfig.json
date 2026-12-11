@@ -1,7 +1,16 @@
 {
   "extends": "./.nuxt/tsconfig.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "exclude": [".output", "modules/**/tests"]
+  "exclude": [
+    ".output",
+    "modules/**/tests",
+    "scratch",
+    "preview",
+    ".e2e-tmp",
+    "_to_delete"
+  ]
 }

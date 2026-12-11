@@ -12,6 +12,11 @@ import type {
   OpportunityScoreDetail
 } from '../../../types'
 
+/** Solo startups con posición: las de incógnito no tienen rank y no cuentan en los movimientos del ranking. */
+function onlyRanked<T extends { rank?: number }>(items: T[]): Array<T & { rank: number }> {
+  return items.filter((s): s is T & { rank: number } => typeof s.rank === 'number')
+}
+
 export interface DailyDigestInput {
   currentRanking: StartupSnapshotItem[]
   currentCountries: Record<string, { totalRevenue: number; startupsCount: number; flag?: string; name?: string }>
@@ -79,12 +84,12 @@ export function generateDailyDigest(
   const rankingHighlights: DailyDigestPayload['rankingHighlights'] = []
   const prevRankMap = new Map<string, number>()
   if (previousSnapshot?.ranking) {
-    for (const s of previousSnapshot.ranking) {
+    for (const s of onlyRanked(previousSnapshot.ranking)) {
       prevRankMap.set(s.id, s.rank)
     }
   }
 
-  for (const s of currentRanking) {
+  for (const s of onlyRanked(currentRanking)) {
     if (s.rank <= 10) {
       const pRank = prevRankMap.get(s.id)
       if (pRank && s.rank < pRank) {

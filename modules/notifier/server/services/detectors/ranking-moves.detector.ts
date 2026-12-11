@@ -10,6 +10,11 @@ import type {
  * Pure detector for ranking shifts, focused on Top 10 / Top 3 and overtaking events.
  * Aggregates all moves in a cycle into a single event.
  */
+/** Solo startups con posición: las de incógnito no tienen rank y no cuentan en los movimientos del ranking. */
+function onlyRanked<T extends { rank?: number }>(items: T[]): Array<T & { rank: number }> {
+  return items.filter((s): s is T & { rank: number } => typeof s.rank === 'number')
+}
+
 export function detectRankingMoves(
   currentRanking: StartupSnapshotItem[],
   previousSnapshot: SystemSnapshotState | null,
@@ -22,7 +27,7 @@ export function detectRankingMoves(
   const prevRankMap = new Map<string, { rank: number; name: string; country?: string }>()
   const prevTop10Countries = new Set<string>()
 
-  for (const s of previousSnapshot.ranking) {
+  for (const s of onlyRanked(previousSnapshot.ranking)) {
     prevRankMap.set(s.id, { rank: s.rank, name: s.name, country: s.countrySlug })
     if (s.rank <= 10 && s.countrySlug) {
       prevTop10Countries.add(s.countrySlug)
@@ -32,7 +37,7 @@ export function detectRankingMoves(
   const moves: RankingMovePayload['moves'] = []
   const maxWatchRank = NOTIFIER_CONFIG.rankingMoveMinRankToWatch // Top 10
 
-  for (const curr of currentRanking) {
+  for (const curr of onlyRanked(currentRanking)) {
     if (curr.rank > maxWatchRank) continue // Only monitor Top 10 positions
 
     const prev = prevRankMap.get(curr.id)
@@ -55,7 +60,7 @@ export function detectRankingMoves(
     // Did the rank improve? (e.g. from 5 to 2)
     if (curr.rank < prev.rank) {
       // Find who was overtaken at the new rank position in previous snapshot
-      const overtaken = previousSnapshot.ranking.find(s => s.rank === curr.rank && s.id !== curr.id)
+      const overtaken = onlyRanked(previousSnapshot.ranking).find(s => s.rank === curr.rank && s.id !== curr.id)
 
       moves.push({
         startupId: curr.id,
