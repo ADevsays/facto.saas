@@ -20,7 +20,8 @@ test('GEO routes emit honest HTTP errors and keep private screens out of indexin
 })
 
 test('sitemap uses existing directory routes and published profile records only', () => {
-  const sitemap = readProjectFile('server/api/__sitemap__/urls.ts')
+  // La consulta de SaaS publicados vive en server/lib/seoData.ts (compartida con llms.txt).
+  const sitemap = readProjectFile('server/api/__sitemap__/urls.ts') + readProjectFile('server/lib/seoData.ts')
 
   assert.match(sitemap, /\.eq\('status', 'published'\)/)
   assert.match(sitemap, /\/saas\/categoria/)

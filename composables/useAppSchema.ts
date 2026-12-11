@@ -6,7 +6,7 @@ export function useAppSchema() {
       ? 'Directorio verificado de startups SaaS con MRR e ingresos reales. Herramientas gratuitas para founders.'
       : 'Verified SaaS startup directory with real MRR and revenue data. Free tools for founders.'
 
-  // saas_entries no tiene updated_at: dateModified usa la fecha de publicación (ver fallback en defineSaasProfile).
+  // saas_entries no tiene updated_at: dateModified usa la fecha de publicación (ver el fallback del perfil de SaaS más abajo).
   const productSameAs = (websiteUrl?: string | null) => {
     const raw = String(websiteUrl || '').trim()
     if (!raw) return undefined
