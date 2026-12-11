@@ -11,6 +11,7 @@ import StatsRailCard from '../components/StatsRailCard.vue'
 import MoreStartupsRailCard from '~/modules/visuals/components/MoreStartupsRailCard.vue'
 import SaasLogo from '~/ui/components/SaasLogo.vue'
 import { useAdsSlots } from '../composables/useAdsSlots'
+import { useRailOverview } from '../composables/useRailOverview'
 import { getAdSlotBasePrice } from '../const/slots'
 import { useAddAdModal } from '~/composables/useAddAdModal'
 import type { HuntWinnerItem } from '~/modules/hunt/types'
@@ -62,6 +63,9 @@ const countdownUnits = computed(() => {
   return days > 0 ? [{ value: String(days), label: 'd' }, ...units] : units
 })
 
+// Semana sin lanzamientos: el contador invita a lanzar el primero en vez de llevar a una semana vacía.
+const { data: railOverview } = useRailOverview()
+const noLaunchesThisWeek = computed(() => railOverview.value?.stats?.huntLaunchesWeek === 0)
 const onHuntRoute = computed(() => /^(\/en)?\/hunt(\/|$)/.test(route.path))
 const sideSlots = computed<AdSlot[]>(() => safeSlots.value.slice(10, onHuntRoute.value ? 11 : 12))
 // Para que el riel no crezca sin límite, las tarjetas informativas se ocultan donde son redundantes:
@@ -123,8 +127,8 @@ function onEmptySlotClick(position: number) {
           <div class="week-progress-bar h-full" :style="{ width: `${weekProgress}%` }"></div>
         </div>
 
-        <NuxtLink :to="localePath('/hunt/week')" class="mt-3 flex items-center justify-between gap-2 text-[10px] font-sans font-extralight tracking-[0.08em] text-neutral-300 transition-colors duration-500 hover:text-white">
-          <span>{{ huntT?.week_launches_link }}</span>
+        <NuxtLink :to="localePath(noLaunchesThisWeek ? '/hunt/submit' : '/hunt/week')" class="mt-3 flex items-center justify-between gap-2 text-[10px] font-sans font-extralight tracking-[0.08em] text-neutral-300 transition-colors duration-500 hover:text-white">
+          <span>{{ noLaunchesThisWeek ? huntT?.week_first_launch : huntT?.week_launches_link }}</span>
           <span aria-hidden="true" class="text-accent-cyan transition-transform duration-500 group-hover:translate-x-1">→</span>
         </NuxtLink>
       </section>

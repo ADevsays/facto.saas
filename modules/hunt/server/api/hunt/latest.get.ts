@@ -7,7 +7,7 @@ import { requireHunt } from '../../utils/http'
 // una consulta a Supabase cada pocos minutos en total, no una por visita. Dentro de una instancia caliente,
 // una caché en memoria con petición compartida evita consultas repetidas si el CDN aún no tiene la respuesta.
 const LATEST_COUNT = 6
-const MEMORY_TTL_MS = 5 * 60_000
+const MEMORY_TTL_MS = 60_000
 
 interface LatestLaunch {
   entryId: string
@@ -66,9 +66,10 @@ export default defineEventHandler(async (event) => {
   }
   // Solo en respuestas correctas: un error nunca debe quedar cacheado.
   setResponseHeaders(event, {
-    'Cache-Control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=86400',
-    'CDN-Cache-Control': 'max-age=600, stale-while-revalidate=86400',
-    'Vercel-CDN-Cache-Control': 's-maxage=600, stale-while-revalidate=86400'
+    // Corta a propósito: ocultar o publicar un lanzamiento debe verse en la home en ~1 min, no en horas.
+    'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=120',
+    'CDN-Cache-Control': 'max-age=60, stale-while-revalidate=120',
+    'Vercel-CDN-Cache-Control': 's-maxage=60, stale-while-revalidate=120'
   })
   return { items: memory.items }
 })

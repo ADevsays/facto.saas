@@ -167,7 +167,7 @@ test('my-votes is private, no-store, per-visitor, and never creates an actor or 
 
 test('latest stays CDN-cacheable and identical for every visitor; viewer state comes from my-votes on the client', () => {
   const latest = readProjectFile('modules/hunt/server/api/hunt/latest.get.ts')
-  assert.match(latest, /s-maxage=600/)
+  assert.match(latest, /s-maxage=60\b/)
   assert.doesNotMatch(latest, /getHuntActor|getCookie|getQuery/)
   const section = readProjectFile('modules/hunt/sections/HuntLatestSection.vue')
   assert.match(section, /\/api\/hunt\/my-votes/)

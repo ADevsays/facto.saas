@@ -204,5 +204,9 @@
   "stats_rail_startups": "Startups",
   "stats_rail_views_week": "Visitas · 7 días",
   "stats_rail_hunt_week": "Lanzamientos esta semana",
-  "stats_rail_revenue_hint": "Facturación verificada (Stripe y pasarelas conectadas)"
+  "stats_rail_revenue_hint": "Facturación verificada (Stripe y pasarelas conectadas)",
+  "latest_view_hunt": "Ir a Hunt",
+  "latest_empty_title": "Aún no hay lanzamientos",
+  "latest_empty_desc": "Lanza tu startup en Facto Hunt: es gratis, la comunidad la vota y la mejor de la semana gana visibilidad.",
+  "week_first_launch": "Sé el primero en lanzar esta semana"
 }

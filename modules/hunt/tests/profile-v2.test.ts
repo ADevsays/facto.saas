@@ -371,7 +371,7 @@ test('more startups cost control: one cached pool endpoint, no per-visit random,
 
 test('home latest launches: one cacheable endpoint identical for every visitor, rendered under a 10-row ranking', () => {
   const endpoint = read('modules/hunt/server/api/hunt/latest.get.ts')
-  assert.match(endpoint, /s-maxage=600/)
+  assert.match(endpoint, /s-maxage=60\b/)
   assert.match(endpoint, /\.limit\(LATEST_COUNT\)/)
   assert.match(endpoint, /getPublicLogoUrl\(saas\.logo_url\)/)
   assert.doesNotMatch(endpoint, /getQuery|getHuntActor|getHuntAccount|getCookie/, 'response must be identical for every visitor (CDN-cacheable)')
