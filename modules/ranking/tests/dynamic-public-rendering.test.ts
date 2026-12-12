@@ -140,18 +140,19 @@ test('SaaS SEO uses one brand suffix, the agreed templates and a modification da
   assert.match(schema, /dateModified: saas\.updatedAt \|\| saas\.publishedAt/)
 })
 
-test('llms.txt follows the curated site-only link format', () => {
-  const llms = readProjectFile('public/llms.txt')
-  const links = [...llms.matchAll(/\]\((https:\/\/[^)]+)\)/g)].map(match => match[1])
-  const featured = llms.split('## Featured SaaS and alternatives')[1]
+test('llms.txt is generated from the database with the curated site-only link format', () => {
+  // public/llms.txt ya no existe: /llms.txt y /llms-full.txt se generan desde la BD (server/lib/llmsText.ts).
+  assert.equal(existsSync(resolve(projectRoot, 'public/llms.txt')), false)
+  const route = readProjectFile('server/routes/llms.txt.ts')
+  const builder = readProjectFile('server/lib/llmsText.ts')
 
-  assert.match(llms, /^# Facto\r?\n\r?\n> /)
-  assert.match(llms, /^## Main pages/m)
-  assert.match(llms, /^## Categories/m)
-  assert.match(llms, /^## Countries/m)
-  assert.equal(links.every(link => link.startsWith('https://www.factosaas.com/')), true)
-  assert.equal((featured.match(/^-/gm) || []).length >= 10, true)
-  assert.equal((featured.match(/^-/gm) || []).length <= 20, true)
+  assert.match(route, /buildLlmsTxt\(await fetchPublishedSaasForSeo\(\)\)/)
+  assert.match(builder, /const SITE = 'https:\/\/www\.factosaas\.com'/)
+  assert.match(builder, /lines\.push\('# Facto'\)/)
+  assert.match(builder, /lines\.push\('## Categories'\)/)
+  assert.match(builder, /lines\.push\('## Countries'\)/)
+  // Todos los enlaces apuntan al propio sitio: ninguna URL absoluta que no sea SITE.
+  assert.doesNotMatch(builder.replace(/const SITE = '[^']+'/, ''), /https?:\/\//)
 })
 
 test('profile OG image uses only serializable Island props', () => {
