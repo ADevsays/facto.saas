@@ -394,7 +394,8 @@ BEGIN
   PERFORM 1 FROM saas_entries WHERE id = current_entry.saas_id AND status = 'published' AND COALESCE(is_incognito, false) = false;
   IF NOT FOUND OR char_length(trim(COALESCE(current_entry.tagline, ''))) NOT BETWEEN 10 AND 140 THEN RAISE EXCEPTION 'startup_not_publishable'; END IF;
   SELECT count(*) INTO media_count FROM hunt_media WHERE entry_id = p_entry_id;
-  IF media_count < 1 OR media_count > 8 THEN RAISE EXCEPTION 'startup_not_publishable'; END IF;
+  -- Capturas opcionales: 0 a 8.
+  IF media_count > 8 THEN RAISE EXCEPTION 'startup_not_publishable'; END IF;
   UPDATE hunt_entries SET status = 'published',
     launch_date = COALESCE(launch_date, (now() AT TIME ZONE 'America/Bogota')::date),
     launched_at = COALESCE(launched_at, now()), updated_at = now()

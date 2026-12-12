@@ -57,7 +57,7 @@ const missing = computed(() => {
   const list: string[] = []
   if (startupStatus.value !== 'published') list.push(t.value?.ready_startup || '')
   if (taglineLength.value < 10) list.push(t.value?.ready_tagline || '')
-  if (tiles.value.length < 1) list.push(t.value?.ready_media || '')
+  // Las capturas son opcionales: se puede publicar sin ninguna.
   return list
 })
 const canPublish = computed(() => !missing.value.length && !publishing.value && saveState.value !== 'saving')
