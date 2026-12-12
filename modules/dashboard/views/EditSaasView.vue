@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLanguage } from '~/composables/useLanguage'
 import { useFounderSession } from '~/composables/useFounderSession'
@@ -79,6 +79,11 @@ onMounted(async () => {
   if (slug.value) {
     await loadStartup(slug.value)
   }
+  // Viene de "Lanzar en Hunt" (#hunt): la tarjeta se pinta tras cargar la startup, así que se baja a ella aquí.
+  if (route.hash === '#hunt') {
+    await nextTick()
+    document.getElementById('hunt')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 })
 </script>
 
@@ -150,7 +155,9 @@ onMounted(async () => {
                 :open-mp-auth="openMpAuth"
               />
 
-              <HuntSettingsCard ref="huntCard" v-if="runtimeConfig.public.huntEnabled && startup?.id" :saas-id="startup.id" />
+              <div v-if="runtimeConfig.public.huntEnabled && startup?.id" id="hunt" class="scroll-mt-24">
+                <HuntSettingsCard ref="huntCard" :saas-id="startup.id" :slug="startup.slug" />
+              </div>
 
               <!-- Block 2: Value Proposition & Growth -->
               <EditSaasBentoCard

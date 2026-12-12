@@ -80,7 +80,7 @@
   "comment_placeholder": "Write a comment",
   "comment": "Comment",
   "sending": "Sending…",
-  "no_comments": "No comments yet.",
+  "no_comments": "No comments yet. Be the first to comment.",
   "load_more_comments": "Load more comments",
   "deleted_comment": "Comment deleted",
   "tagline_label": "Launch tagline",
@@ -207,5 +207,14 @@
   "stats_rail_revenue_hint": "Verified revenue (Stripe and connected gateways)",
   "latest_view_hunt": "Go to Hunt",
   "latest_empty_desc": "No launches yet. Launch the first startup on Hunt.",
-  "week_first_launch": "Be the first to launch this week"
+  "week_first_launch": "Be the first to launch this week",
+  "next_step_label": "Next step",
+  "launch_invite_desc": "Launch your startup on Hunt: the community votes every week. Once it's live, write the first comment to share more and start the conversation.",
+  "launch_invite_cta": "Launch on Hunt",
+  "launch_finish_desc": "Your Hunt launch is a draft: add screenshots and publish it. Then write the first comment to share more and start the conversation.",
+  "launch_finish_cta": "Finish launch",
+  "first_comment_cta": "Write the first comment",
+  "founder_first_comment_title": "Write the first comment",
+  "founder_first_comment_desc": "You're the founder: share what doesn't fit in the listing (the problem it solves, how it started, what you're working on) and invite the community to comment and ask.",
+  "founder_first_comment_placeholder": "Hi, I'm the founder. Here's more about the startup…"
 }

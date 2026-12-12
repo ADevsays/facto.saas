@@ -18,7 +18,17 @@ const emit = defineEmits(['close-modal'])
 
 import es from '../locales/es.json'
 import en from '../locales/en.json'
+import huntEs from '~/modules/hunt/locales/es.json'
+import huntEn from '~/modules/hunt/locales/en.json'
 const { t } = useLanguage({ es, en })
+const { t: huntT } = useLanguage({ es: huntEs, en: huntEn })
+const localePath = useLocalePath()
+const config = useRuntimeConfig()
+// Tras registrar (no al editar): invitar a lanzar en Hunt, o a terminar el lanzamiento si entró por Hunt.
+// Incógnito no tiene slug ni puede ir a Hunt.
+const showHuntInvite = computed(() => !props.isUpdate && Boolean(config.public.huntEnabled) && Boolean(props.publishedData?.slug))
+const inHunt = computed(() => Boolean(props.publishedData?.hunt))
+const huntSettingsLink = computed(() => localePath(`/dashboard/saas/${props.publishedData?.slug}#hunt`))
 </script>
 
 <template>
@@ -53,6 +63,21 @@ const { t } = useLanguage({ es, en })
         class="inline-flex items-center justify-center bg-[#00D4FF]/10 hover:bg-[#00D4FF]/20 text-[#00D4FF] border border-[#00D4FF]/30 hover:border-[#00D4FF]/50 transition-all rounded-full px-6 py-2.5 text-sm font-medium tracking-wide uppercase shadow-[0_0_15px_rgba(0,212,255,0.15)]"
       >
         {{ t.success.viewProfile }}
+      </NuxtLink>
+    </div>
+
+    <div v-if="showHuntInvite" class="w-full border-t border-white/10 pt-5 text-left" data-hunt-invite>
+      <p class="text-[10px] font-sans font-bold uppercase tracking-[0.14em] text-[#00D4FF]">{{ huntT?.next_step_label }}</p>
+      <p class="mt-2 text-sm font-sans font-light leading-relaxed text-neutral-300">
+        {{ inHunt ? huntT?.launch_finish_desc : huntT?.launch_invite_desc }}
+      </p>
+      <NuxtLink
+        :to="huntSettingsLink"
+        class="group mt-3 inline-flex items-center gap-1.5 text-xs font-sans font-bold uppercase tracking-[0.14em] text-white transition-colors hover:text-[#00D4FF]"
+        @click="emit('close-modal')"
+      >
+        {{ inHunt ? huntT?.launch_finish_cta : huntT?.launch_invite_cta }}
+        <span aria-hidden="true" class="transition-transform group-hover:translate-x-0.5">→</span>
       </NuxtLink>
     </div>
   </div>

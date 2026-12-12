@@ -11,7 +11,8 @@ interface HuntMedia { id: string; sort_order: number; alt_text: string; width: n
 interface Tile { key: string; media: HuntMedia | null; file: File | null; previewUrl: string; state: 'idle' | 'uploading' | 'error'; error: string }
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-const props = defineProps<{ saasId: string }>()
+const props = defineProps<{ saasId: string; slug?: string | null }>()
+const localePath = useLocalePath()
 const { t } = useLanguage({ es, en })
 const { $posthog } = useNuxtApp()
 
@@ -398,6 +399,10 @@ onBeforeUnmount(() => {
             <Loader2 v-if="saveState === 'saving'" :size="13" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />
             {{ t?.save_changes }}
           </button>
+          <NuxtLink v-if="isPublished && slug" :to="localePath(`/saas/${slug}?primer_comentario=1#hunt-comments`)" class="group inline-flex items-center gap-1.5 px-2 py-3 text-xs font-bold uppercase tracking-widest text-[#00D4FF] transition-colors hover:text-white" data-hunt-first-comment>
+            {{ t?.first_comment_cta }}
+            <span aria-hidden="true" class="transition-transform group-hover:translate-x-0.5">→</span>
+          </NuxtLink>
           <button v-if="isPublished" type="button" :disabled="publishing" class="rounded-full border border-amber-300/20 px-6 py-3 text-xs font-bold uppercase tracking-widest text-amber-100 disabled:opacity-50" @click="hide">{{ t?.hide_hunt }}</button>
           <button v-else-if="status === 'pending_review'" type="button" disabled class="rounded-full border border-amber-300/20 px-6 py-3 text-xs font-bold uppercase tracking-widest text-amber-100">{{ t?.status_pending_review }}</button>
           <button v-else type="button" :disabled="!canPublish" class="inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-xs font-bold uppercase tracking-widest text-black transition-transform duration-300 hover:scale-[1.01] disabled:opacity-40 disabled:hover:scale-100 motion-reduce:transition-none" @click="publish">

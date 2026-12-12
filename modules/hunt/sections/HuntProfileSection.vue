@@ -54,6 +54,13 @@ onMounted(() => {
 const entry = computed(() => props.data?.entry ?? props.summary)
 const isFounder = computed(() => !!props.data?.viewer.isFounder)
 const founderRootId = computed(() => comments.value?.founderRootId ?? props.data?.comments.founderRootId ?? null)
+// Fundador que aún no ha escrito su comentario: se le invita a abrir la conversación con más información.
+const inviteFounderComment = computed(() => isFounder.value && !founderRootId.value)
+const route = useRoute()
+const focusFirstComment = computed(() => inviteFounderComment.value && route.query.primer_comentario === '1')
+watch(() => props.data, data => {
+  if (data && focusFirstComment.value) nextTick(() => root.value?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+}, { immediate: true })
 const pageCount = computed(() => comments.value?.pageCount ?? 1)
 
 async function loadPage(next: number) {
@@ -90,7 +97,18 @@ function onSubmitted(_created: HuntCommentCreatedResponse) { return reload() }
       <div class="h-16 animate-pulse rounded-2xl bg-surface-dark" />
     </div>
     <template v-else>
-      <HuntCommentComposer :entry-id="summary.entryId" show-rating :initial-rating="data?.viewerRating ?? null" @submitted="onSubmitted" />
+      <div v-if="inviteFounderComment" class="mb-4 rounded-2xl border border-white/10 bg-[#131316] p-5" data-hunt-founder-invite>
+        <p class="text-[10px] font-sans font-bold uppercase tracking-[0.14em] text-[#00D4FF]">{{ t?.founder_first_comment_title }}</p>
+        <p class="mt-2 text-sm font-extralight leading-relaxed text-neutral-300">{{ t?.founder_first_comment_desc }}</p>
+      </div>
+      <HuntCommentComposer
+        :entry-id="summary.entryId"
+        :show-rating="!inviteFounderComment"
+        :initial-rating="data?.viewerRating ?? null"
+        :placeholder="inviteFounderComment ? t?.founder_first_comment_placeholder : undefined"
+        :autofocus="focusFirstComment"
+        @submitted="onSubmitted"
+      />
       <p v-if="actionError" role="alert" class="mt-3 text-xs text-rose-300">{{ actionError }}</p>
 
       <button v-if="focusId" type="button" class="mt-6 inline-flex items-center gap-1 text-xs font-medium text-[#00D4FF] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-cyan" @click="closeThread">← {{ t?.back_to_comments }}</button>

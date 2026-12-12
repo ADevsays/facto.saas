@@ -80,7 +80,7 @@
   "comment_placeholder": "Escribe un comentario",
   "comment": "Comentar",
   "sending": "Enviando…",
-  "no_comments": "Aún no hay comentarios.",
+  "no_comments": "Aún no hay comentarios. Sé el primero en comentar.",
   "load_more_comments": "Cargar más comentarios",
   "deleted_comment": "Comentario eliminado",
   "tagline_label": "Frase de lanzamiento",
@@ -207,5 +207,14 @@
   "stats_rail_revenue_hint": "Facturación verificada (Stripe y pasarelas conectadas)",
   "latest_view_hunt": "Ir a Hunt",
   "latest_empty_desc": "Aún no hay lanzamientos. Lanza la primera startup en Hunt.",
-  "week_first_launch": "Sé el primero en lanzar esta semana"
+  "week_first_launch": "Sé el primero en lanzar esta semana",
+  "next_step_label": "Siguiente paso",
+  "launch_invite_desc": "Lanza tu startup en Hunt: la comunidad la vota cada semana. Al publicarla, escribe el primer comentario para contar más y abrir la conversación.",
+  "launch_invite_cta": "Lanzar en Hunt",
+  "launch_finish_desc": "Tu lanzamiento en Hunt está en borrador: añade capturas y publícalo. Después, escribe el primer comentario para contar más y abrir la conversación.",
+  "launch_finish_cta": "Terminar lanzamiento",
+  "first_comment_cta": "Escribe el primer comentario",
+  "founder_first_comment_title": "Escribe el primer comentario",
+  "founder_first_comment_desc": "Eres el fundador: cuenta lo que no cabe en la ficha (qué problema resuelve, cómo empezó, en qué trabajas ahora) e invita a la comunidad a comentar y preguntar.",
+  "founder_first_comment_placeholder": "Hola, soy el fundador. Te cuento más sobre la startup…"
 }
