@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import { AD_SLOT_COUNT, getAdSlotBasePrice, getAdSlotMinBid, validateAdBid } from '../const/slots'
-import { createAdCheckout, AdCheckoutError, type AdCheckoutDeps } from '../server/services/adCheckout'
+import { createAdCheckout, AdCheckoutError, buildAdPlanDescription, type AdCheckoutDeps } from '../server/services/adCheckout'
 import type { AdSlot } from '../types'
 import es from '../locales/es.json'
 import en from '../locales/en.json'
@@ -20,6 +20,7 @@ function slotsWith(occupied: Record<number, number>): AdSlot[] {
 
 function makeDeps(slots: AdSlot[], opts: { existingPlans?: number[], whopFails?: boolean } = {}) {
   const calls: Record<string, any>[] = []
+  const lookups: { price: number, description: string }[] = []
   const deps: AdCheckoutDeps = {
     getAuctionSlots: async () => slots,
     accountId: 'biz_test',
@@ -27,7 +28,8 @@ function makeDeps(slots: AdSlot[], opts: { existingPlans?: number[], whopFails?:
     siteUrl: 'https://www.factosaas.com',
     uuid: () => 'token-1',
     whop: {
-      async findOneTimePlanId(price) {
+      async findOneTimePlanId(price, description) {
+        lookups.push({ price, description })
         return opts.existingPlans?.includes(price) ? `plan_${price}` : undefined
       },
       async createCheckout(body) {
@@ -37,7 +39,7 @@ function makeDeps(slots: AdSlot[], opts: { existingPlans?: number[], whopFails?:
       }
     }
   }
-  return { deps, calls }
+  return { deps, calls, lookups }
 }
 
 // Production state (ads table, 2026-11-26): #1 occupied at $10 via description meta.
@@ -113,6 +115,17 @@ describe('Ads checkout pricing regression (shared client/server rule)', () => {
     await createAdCheckout({ slot: 1, price: 11 }, deps)
     assert.strictEqual(calls[0].plan_id, 'plan_11')
     assert.strictEqual(calls[0].plan, undefined)
+  })
+
+  it('inline plan description names the slot and price, and the plan lookup uses that same text', async () => {
+    const { deps, calls, lookups } = makeDeps(PROD_LIKE)
+    await createAdCheckout({ slot: 1, price: 12 }, deps)
+    const expected = 'Puesto 1 En Facto - $12'
+    assert.strictEqual(calls[0].plan.description, expected)
+    assert.strictEqual(calls[0].plan.title, 'Header Ad #1 ($12)')
+    assert.strictEqual(calls[0].plan.initial_price, 12)
+    assert.deepStrictEqual(lookups, [{ price: 12, description: expected }])
+    assert.strictEqual(buildAdPlanDescription(1, 12), expected)
   })
 
   it('Whop failure → checkout_unavailable (502) with slot and price', async () => {

@@ -31,14 +31,12 @@ const launchLabel = computed(() => {
 </script>
 
 <template>
-  <section class="mx-auto mt-6 w-full max-w-5xl rounded-3xl border border-white/10 bg-surface-elevated p-6 md:p-8" :aria-label="t?.description_section_label">
+  <section class="mx-auto mt-6 w-full max-w-5xl rounded-3xl border border-white/10 bg-surface-elevated p-4 sm:p-6 md:p-8" :aria-label="t?.description_section_label">
     <header class="flex items-center gap-4">
       <SaasLogo :src="logoUrl" :alt="name" :initial="name?.charAt(0)?.toUpperCase() || '?'" size="xl" rounded="xl" :website-url="websiteUrl" class="shrink-0" />
       <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 class="truncate font-serif text-xl tracking-tight text-white md:text-2xl">{{ name }}</h2>
-          <span v-if="launchLabel" class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-neutral-300"><span class="h-1.5 w-1.5 rounded-full bg-[#00D4FF] shadow-[0_0_8px_rgba(0,212,255,0.7)]" aria-hidden="true" />{{ launchLabel }}</span>
-        </div>
+        <h2 class="truncate font-serif text-xl tracking-tight text-white md:text-2xl">{{ name }}</h2>
+        <p v-if="launchLabel" class="mt-0.5 text-xs text-neutral-500">{{ launchLabel }}</p>
         <p class="mt-1 text-xs text-neutral-400 md:text-sm">{{ tagline }}</p>
       </div>
     </header>
@@ -48,7 +46,7 @@ const launchLabel = computed(() => {
       <div class="mt-6 aspect-video w-full animate-pulse rounded-2xl bg-neutral-800" />
     </div>
     <template v-else>
-      <p v-if="longDescription?.trim()" class="mt-6 max-w-none whitespace-pre-line break-words font-sans text-sm font-extralight leading-relaxed tracking-[0.04em] text-neutral-300 md:text-base">{{ longDescription }}</p>
+      <p v-if="longDescription?.trim()" class="mt-5 md:mt-6 max-w-none whitespace-pre-line break-words font-sans text-sm font-extralight leading-relaxed tracking-[0.04em] text-neutral-300 md:text-base">{{ longDescription }}</p>
       <HuntScreenshotCarousel v-if="media?.length" :media="media" class="mt-6" />
     </template>
     <slot />

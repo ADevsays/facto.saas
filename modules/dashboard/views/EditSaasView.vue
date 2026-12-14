@@ -19,6 +19,7 @@ import en from '../locales/en.json'
 
 const { t } = useLanguage({ es, en })
 const route = useRoute()
+const localePath = useLocalePath()
 const slug = computed(() => route.params.slug as string)
 const runtimeConfig = useRuntimeConfig()
 const huntCard = ref<InstanceType<typeof HuntSettingsCard> | null>(null)
@@ -26,6 +27,7 @@ const huntCard = ref<InstanceType<typeof HuntSettingsCard> | null>(null)
 const { founder, startups, checkSession } = useFounderSession()
 const {
   loading,
+  notOwner,
   startup,
   saving,
   savedSuccess,
@@ -79,6 +81,10 @@ onMounted(async () => {
   if (slug.value) {
     await loadStartup(slug.value)
   }
+  if (notOwner.value) {
+    await navigateTo(localePath('/dashboard/startups'), { replace: true })
+    return
+  }
   // Viene de "Lanzar en Hunt" (#hunt): la tarjeta se pinta tras cargar la startup, así que se baja a ella aquí.
   if (route.hash === '#hunt') {
     await nextTick()
@@ -96,7 +102,7 @@ onMounted(async () => {
         :preview-slug="slug"
         :saving="saving"
         :saved-success="savedSuccess"
-        :show-save-button="!loading"
+        :show-save-button="!loading && !notOwner"
         :avatar-url="founder?.avatar_url"
         :founder-email="founder?.email"
         :founder-name="founder?.name"
@@ -114,7 +120,7 @@ onMounted(async () => {
         <main class="flex-1 min-w-0 w-full max-w-4xl space-y-10">
           <EditSaasSkeleton v-if="loading" />
 
-          <div v-else class="space-y-10 animate-fade-in">
+          <div v-else-if="!notOwner" class="space-y-10 animate-fade-in">
             <!-- Inline Notifications -->
             <div v-if="savedSuccess" class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm font-sans flex items-center gap-3 animate-fade-in">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>

@@ -37,6 +37,14 @@ export default defineEventHandler(async (event) => {
   const accountId = (process.env.WHOP_ACCOUNT_ID || 'biz_LGcptk06n8Q82U').trim()
   const productId = (process.env.WHOP_PRODUCT_ID || 'prod_7A3GOWDazvmNj').trim()
   const headers = { Authorization: `Bearer ${whopApiKey}` }
+  // Una sola petición a Whop por checkout: las búsquedas de plan comparten la misma promesa.
+  let plansRequest: Promise<any> | null = null
+  const listPlans = () => {
+    if (!plansRequest) {
+      plansRequest = $fetch<any>(`https://api.whop.com/api/v1/plans?account_id=${accountId}&product_id=${productId}`, { headers })
+    }
+    return plansRequest
+  }
 
   try {
     return await createAdCheckout(body, {
@@ -48,9 +56,9 @@ export default defineEventHandler(async (event) => {
       logError: (msg, err: any) => console.error(msg, err?.data || err?.message || err),
       whop: whopApiKey
         ? {
-            async findOneTimePlanId(price) {
-              const res = await $fetch<any>(`https://api.whop.com/api/v1/plans?account_id=${accountId}&product_id=${productId}`, { headers })
-              return res?.data?.find((p: any) => p.plan_type === 'one_time' && Number(p.initial_price) === price)?.id
+            async findOneTimePlanId(price, description) {
+              const res = await listPlans()
+              return res?.data?.find((p: any) => p.plan_type === 'one_time' && Number(p.initial_price) === price && typeof p.description === 'string' && p.description.trim() === description)?.id
             },
             async createCheckout(checkoutBody) {
               const res = await $fetch<any>('https://api.whop.com/api/v1/checkout_configurations', {

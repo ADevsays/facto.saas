@@ -6,7 +6,7 @@ defineProps<{
 
 <template>
   <div 
-    class="p-6 md:p-8 rounded-3xl border border-white/10 bg-surface-elevated hover:bg-surface-elevated-hover hover:border-white/20 transition-all duration-300 flex flex-col justify-between relative overflow-hidden shadow-lg"
+    class="p-5 md:p-8 rounded-3xl border border-white/10 bg-surface-elevated hover:bg-surface-elevated-hover hover:border-white/20 transition-all duration-300 flex flex-col justify-between relative overflow-hidden shadow-lg"
   >
     <div>
       <div v-if="title || $slots.icon" class="flex items-center gap-2 mb-4">

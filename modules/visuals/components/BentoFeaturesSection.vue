@@ -43,7 +43,7 @@ const showGithubInGrid = computed(() => props.part === 'all')
 const showGithubAlone = computed(() => props.part === 'github' && !!props.saas.githubRepo)
 const showFounder = computed(() => props.part === 'all' || props.part === 'founder')
 const showFaq = computed(() => props.part === 'all' || props.part === 'faq')
-const githubCardClass = 'p-6 md:p-8 rounded-3xl border border-white/10 bg-surface-elevated hover:bg-surface-elevated-hover hover:border-white/20 transition-all duration-300 shadow-lg'
+const githubCardClass = 'p-5 md:p-8 rounded-3xl border border-white/10 bg-surface-elevated hover:bg-surface-elevated-hover hover:border-white/20 transition-all duration-300 shadow-lg'
 
 function toggleFaq(idx: number) {
   openFaqIndex.value = openFaqIndex.value === idx ? null : idx
@@ -166,7 +166,7 @@ const founderLink = computed(() => {
 
     <!-- Founder Bio Card -->
     <section v-if="showFounder && (saas.founderBio || saas.founderName)" class="w-full">
-      <div class="w-full p-6 md:p-8 rounded-3xl border border-white/10 bg-surface-elevated hover:border-white/20 transition-all duration-300 flex flex-col items-center text-center relative overflow-hidden shadow-lg">
+      <div class="w-full p-5 md:p-8 rounded-3xl border border-white/10 bg-surface-elevated hover:border-white/20 transition-all duration-300 flex flex-col items-center text-center relative overflow-hidden shadow-lg">
 
         <NuxtLink 
           :to="founderLink"

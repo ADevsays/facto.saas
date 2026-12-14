@@ -9,6 +9,7 @@ export function useDashboardStartup() {
   const saving = ref(false)
   const savedSuccess = ref(false)
   const errorMessage = ref('')
+  const notOwner = ref(false)
 
   // Form fields
   const name = ref('')
@@ -80,7 +81,16 @@ export function useDashboardStartup() {
   async function loadStartup(slug: string) {
     loading.value = true
     errorMessage.value = ''
+    notOwner.value = false
     try {
+      // Comprobación de propiedad en servidor antes de cargar nada: el endpoint público no decide quién ve el editor.
+      try {
+        await $fetch(`/api/founder/startups/${encodeURIComponent(slug)}`)
+      } catch {
+        notOwner.value = true
+        startup.value = null
+        return
+      }
       const data = await $fetch<any>(`/api/saas/${slug}`)
       startup.value = data
 
@@ -297,6 +307,7 @@ export function useDashboardStartup() {
     saving,
     savedSuccess,
     errorMessage,
+    notOwner,
     name,
     logoUrl,
     logoFileBase64,

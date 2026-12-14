@@ -3,6 +3,11 @@ import { validateAdBid, type AdBidErrorCode } from '../../const/slots'
 
 export type AdCheckoutErrorCode = AdBidErrorCode | 'slot_required' | 'checkout_unavailable'
 
+/** Description of the one-time Whop plan for a header ad slot at a given price. Unique per slot and price. */
+export function buildAdPlanDescription(slot: number, price: number): string {
+  return `Puesto ${slot} En Facto - $${price}`
+}
+
 export class AdCheckoutError extends Error {
   constructor(
     public code: AdCheckoutErrorCode,
@@ -15,8 +20,8 @@ export class AdCheckoutError extends Error {
 }
 
 export interface WhopCheckoutClient {
-  /** Returns the id of an existing one-time plan with exactly this price, if any. */
-  findOneTimePlanId(price: number): Promise<string | undefined>
+  /** Returns the id of an existing one-time plan with exactly this price and description, if any. */
+  findOneTimePlanId(price: number, description: string): Promise<string | undefined>
   /** Creates a checkout configuration; returns its purchase URL (or '' if Whop did not return one). */
   createCheckout(body: Record<string, any>): Promise<string>
 }
@@ -64,16 +69,18 @@ export async function createAdCheckout(
   let checkoutUrl = ''
   if (deps.whop) {
     try {
-      // Same request shape that worked before the regression: reuse a plan with this exact
-      // price when it exists, otherwise create a hidden one-time plan inline.
-      const existingPlanId = await deps.whop.findOneTimePlanId(price).catch(() => undefined)
+      // Reuse a plan only when price AND slot description match; otherwise create a hidden
+      // one-time plan inline with the description for this slot and price.
+      const description = buildAdPlanDescription(slot, price)
+      const existingPlanId = await deps.whop.findOneTimePlanId(price, description).catch(() => undefined)
       const checkoutBody: Record<string, any> = { account_id: deps.accountId, redirect_url: redirectUrl, metadata }
       if (existingPlanId) {
         checkoutBody.plan_id = existingPlanId
       } else {
         checkoutBody.plan = {
           product_id: deps.productId,
-          title: `Header Ad ($${price})`,
+          title: `Header Ad #${slot} ($${price})`,
+          description,
           initial_price: price,
           currency: 'usd',
           plan_type: 'one_time',

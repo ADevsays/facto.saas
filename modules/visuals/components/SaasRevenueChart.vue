@@ -85,7 +85,7 @@ const currencyFormatter = (val: number) => {
 
 <template>
   <div class="w-full max-w-5xl mx-auto flex flex-col">
-    <div class="w-full mt-12 bg-surface-elevated border border-white/10 rounded-3xl p-6 md:p-8 relative overflow-hidden">
+    <div class="w-full mt-12 bg-surface-elevated border border-white/10 rounded-3xl p-5 md:p-8 relative overflow-hidden">
       <UnverifiedOverlay v-if="isLocked" :key-status="keyStatus" :last-synced-at="lastSyncedAt" :provider="provider" @claim="emit('claim')" />
 
       <div v-if="isAggregateOnly" class="min-h-[300px] flex items-center justify-center px-6 text-center text-sm text-neutral-400">

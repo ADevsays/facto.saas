@@ -46,3 +46,5 @@ docs/informe-red-team-*.md
 /_announce-v2.mjs
 /_announce-v2-sent.json
 /_cnt.mjs
+/_announce-hunt-*
+/Claude outputs/
