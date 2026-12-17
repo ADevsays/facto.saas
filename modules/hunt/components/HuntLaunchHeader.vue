@@ -6,6 +6,9 @@ import en from '../locales/en.json'
 
 const TELEGRAM_URL = 'https://t.me/factosaas'
 const { t } = useLanguage({ es, en })
+const props = withDefaults(defineProps<{ variant?: 'week' | 'all' }>(), { variant: 'week' })
+const headlineTop = computed(() => props.variant === 'all' ? t.value?.all_headline_top : t.value?.headline_top)
+const headlineAccent = computed(() => props.variant === 'all' ? t.value?.all_headline_accent : t.value?.headline_accent)
 const launchInput = ref('')
 const { open: openAddSaasModal } = useAddSaasModal()
 
@@ -40,8 +43,8 @@ function launchStartup() {
   </a>
 
   <h1 class="mt-6 sm:mt-7 font-serif text-[1.9rem] sm:text-4xl lg:text-[2.45rem] xl:text-[2.75rem] leading-[1.1] tracking-tight font-semibold text-white lg:whitespace-nowrap">
-    {{ t?.headline_top }}
-    <span class="facto-effect ml-2">{{ t?.headline_accent }}</span>
+    {{ headlineTop }}
+    <span class="facto-effect ml-2">{{ headlineAccent }}</span>
   </h1>
 
   <p class="mt-5 font-sans font-extralight text-sm sm:text-base text-neutral-400 max-w-2xl leading-relaxed tracking-[0.02em]">

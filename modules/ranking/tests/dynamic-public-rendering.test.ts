@@ -129,7 +129,9 @@ test('SaaS SEO uses one brand suffix, the agreed templates and a modification da
   const profileEndpoint = readProjectFile('server/api/saas/[slug].get.ts')
   const schema = readProjectFile('composables/useAppSchema.ts')
 
-  assert.match(seo, /titleTemplate: title => title \|\| 'Facto'/)
+  assert.match(seo, /titleTemplate: \(title\?: string\) => formatPageTitle\(title, false\)/)
+  assert.match(readProjectFile('plugins/title-template.ts'), /titleTemplate: \(title\?: string\) => formatPageTitle\(title\)/)
+  assert.match(readProjectFile('utils/pageTitle.ts'), /export function formatPageTitle/)
   assert.match(profile, /\$\{name\} — Software de \$\{categoryForSeo\.value\} para \$\{countryForSeo\.value\} \$\{currentYear\} \| Facto/)
   assert.match(profile, /\$\{name\} — Software de \$\{categoryForSeo\.value\} \$\{currentYear\} \| Facto/)
   assert.match(profile, /country && country !== 'Global'/)

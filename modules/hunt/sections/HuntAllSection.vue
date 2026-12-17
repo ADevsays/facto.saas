@@ -58,7 +58,7 @@ async function onVote(item: HuntListItem, value: HuntVoteValue) {
 
 <template>
   <section class="min-w-0 w-full">
-    <HuntLaunchHeader />
+    <HuntLaunchHeader variant="all" />
 
     <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
