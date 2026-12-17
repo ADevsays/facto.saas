@@ -31,7 +31,7 @@ const copy = computed(() => locale.value === 'en'
     })
 
 useAppSeo({
-  title: () => locale.value === 'en' ? 'Facto methodology | Facto' : 'Metodología de datos de Facto | Facto',
+  title: () => locale.value === 'en' ? 'Data methodology | Facto' : 'Metodología de datos | Facto',
   description: () => locale.value === 'en'
     ? 'How Facto publishes, calculates and updates public SaaS metrics.'
     : 'Cómo Facto publica, calcula y actualiza las métricas públicas de SaaS.'

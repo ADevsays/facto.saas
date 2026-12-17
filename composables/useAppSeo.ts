@@ -1,3 +1,4 @@
+import { formatPageTitle } from '~/utils/pageTitle'
 interface SeoConfig {
   title: () => string;
   description: () => string;
@@ -13,10 +14,8 @@ export function useAppSeo(config: SeoConfig) {
   const canonicalHref = () => `${siteUrl}${url.pathname}`;
 
   useHead({
-    // Titles passed to this composable already include the Facto suffix.  The
-    // site module also defines a title separator, so letting its default
-    // template run would append the brand a second time.
-    titleTemplate: title => title || 'Facto',
+    // Estas páginas ya traen su título completo: solo se normaliza (sin duplicar la marca).
+    titleTemplate: (title?: string) => formatPageTitle(title, false),
     htmlAttrs: {
       lang: () => i18nHead.value.htmlAttrs?.lang ?? 'es',
       dir: () => (i18nHead.value.htmlAttrs?.dir as 'ltr' | 'rtl' | 'auto') ?? 'ltr',
