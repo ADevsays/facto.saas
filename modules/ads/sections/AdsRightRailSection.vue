@@ -33,6 +33,7 @@ const localePath = useLocalePath()
 const route = useRoute()
 
 const TELEGRAM_URL = 'https://t.me/factosaas'
+const SHOW_WEEK_COUNTDOWN = false // Oculto por ahora: Hunt enlaza a /hunt/all
 
 const winners = useState<HuntWinnerItem[]>('facto_hunt_rail_winners', () => [])
 const winnersLoading = useState<boolean>('facto_hunt_rail_winners_loading', () => false)
@@ -79,7 +80,9 @@ const showStatsCard = computed(() => !onStatsRoute.value && !onProfileRoute.valu
 
 onMounted(async () => {
   now.value = Date.now()
-  countdownTimer = setInterval(() => { now.value = Date.now() }, 1000)
+  if (SHOW_WEEK_COUNTDOWN) {
+    countdownTimer = setInterval(() => { now.value = Date.now() }, 1000)
+  }
 
   if (!winners.value.length && !winnersLoading.value) {
     winnersLoading.value = true
@@ -110,7 +113,7 @@ function onEmptySlotClick(position: number) {
       </div>
 
       <!-- 1. Contador de cierre semanal -->
-      <section class="hunt-rail-card week-countdown group relative overflow-hidden rounded-2xl border border-white/10 bg-surface-elevated p-4 transition-colors duration-500 hover:border-white/20 hover:bg-surface-elevated-hover" aria-label="Cierre semanal">
+      <section v-if="SHOW_WEEK_COUNTDOWN" class="hunt-rail-card week-countdown group relative overflow-hidden rounded-2xl border border-white/10 bg-surface-elevated p-4 transition-colors duration-500 hover:border-white/20 hover:bg-surface-elevated-hover" aria-label="Cierre semanal">
         <p class="flex items-center gap-2 text-[9px] font-sans font-medium tracking-[0.18em] uppercase text-neutral-400">
           <span class="inline-block w-1.5 h-1.5 rounded-full bg-accent-cyan"></span>
           {{ huntT?.week_close }}
@@ -127,7 +130,7 @@ function onEmptySlotClick(position: number) {
           <div class="week-progress-bar h-full" :style="{ width: `${weekProgress}%` }"></div>
         </div>
 
-        <NuxtLink :to="localePath(noLaunchesThisWeek ? '/hunt' : '/hunt/week')" class="mt-3 flex items-center justify-between gap-2 text-[10px] font-sans font-extralight tracking-[0.08em] text-neutral-300 transition-colors duration-500 hover:text-white">
+        <NuxtLink :to="localePath('/hunt/all')" class="mt-3 flex items-center justify-between gap-2 text-[10px] font-sans font-extralight tracking-[0.08em] text-neutral-300 transition-colors duration-500 hover:text-white">
           <span>{{ noLaunchesThisWeek ? huntT?.week_first_launch : huntT?.week_launches_link }}</span>
           <span aria-hidden="true" class="text-accent-cyan transition-transform duration-500 group-hover:translate-x-1">→</span>
         </NuxtLink>
@@ -145,7 +148,7 @@ function onEmptySlotClick(position: number) {
           <h2 class="min-w-0 truncate whitespace-nowrap text-[11px] font-medium text-white tracking-tight leading-snug">
             {{ huntT?.winners_title }}
           </h2>
-          <NuxtLink :to="localePath('/hunt')" class="text-[9px] whitespace-nowrap font-sans font-bold tracking-[0.14em] uppercase text-[#00D4FF] hover:text-white transition-colors shrink-0">
+          <NuxtLink :to="localePath('/hunt/all')" class="text-[9px] whitespace-nowrap font-sans font-bold tracking-[0.14em] uppercase text-[#00D4FF] hover:text-white transition-colors shrink-0">
             {{ huntT?.view_all }}
           </NuxtLink>
         </div>
@@ -222,7 +225,7 @@ function onEmptySlotClick(position: number) {
       <!-- 5b. Acceso directo a Hunt (rail y móvil; se oculta dentro de /hunt) -->
       <NuxtLink
         v-if="!onHuntRoute"
-        :to="localePath('/hunt')"
+        :to="localePath('/hunt/all')"
         :class="{ 'order-3': !isRail }"
         class="hunt-rail-card group relative flex items-center gap-3 rounded-2xl border border-white/10 bg-surface-elevated p-4 transition-colors duration-500 hover:border-white/20 hover:bg-surface-elevated-hover"
       >

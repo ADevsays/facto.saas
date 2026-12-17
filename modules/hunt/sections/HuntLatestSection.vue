@@ -77,13 +77,13 @@ async function onVote(item: HuntListItem, value: HuntVoteValue) {
         <CalendarDays :size="18" class="text-[#00D4FF] shrink-0" />
         <h2 class="font-serif text-xl sm:text-2xl text-white tracking-tight">{{ t?.latest_title }}</h2>
       </div>
-      <NuxtLink :to="localePath('/hunt')" class="group inline-flex shrink-0 items-center gap-1.5 text-[11px] font-sans font-bold uppercase tracking-[0.14em] text-[#00D4FF] transition-colors hover:text-white">
+      <NuxtLink :to="localePath('/hunt/all')" class="group inline-flex shrink-0 items-center gap-1.5 text-[11px] font-sans font-bold uppercase tracking-[0.14em] text-[#00D4FF] transition-colors hover:text-white">
         {{ t?.latest_view_hunt }}
         <ArrowRight :size="14" class="transition-transform group-hover:translate-x-0.5" />
       </NuxtLink>
     </div>
     <!-- Vacío: mismo estilo que el vacío de /hunt; invita a ir a Hunt a lanzar la primera -->
-    <NuxtLink v-if="isEmpty" :to="localePath('/hunt')" class="group block rounded-3xl border border-white/10 bg-[#131316] p-10 sm:p-14 text-center transition-colors duration-500 hover:border-white/20" data-hunt-latest-empty>
+    <NuxtLink v-if="isEmpty" :to="localePath('/hunt/all')" class="group block rounded-3xl border border-white/10 bg-[#131316] p-10 sm:p-14 text-center transition-colors duration-500 hover:border-white/20" data-hunt-latest-empty>
       <p class="text-sm font-extralight tracking-[0.04em] text-neutral-400">{{ t?.latest_empty_desc }}</p>
       <span class="mt-4 inline-flex items-center gap-1.5 text-[10px] font-sans font-bold uppercase tracking-[0.14em] text-[#00D4FF] transition-colors group-hover:text-white">
         {{ t?.latest_view_hunt }}

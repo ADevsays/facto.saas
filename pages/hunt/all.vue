@@ -38,7 +38,7 @@ useSeoMeta({
 
     <div class="w-full mx-auto">
       <div class="mb-6">
-        <GlobalBreadcrumb :items="[{ label: 'Hunt', to: '/hunt' }, { label: t?.all_eyebrow || '' }]" />
+        <GlobalBreadcrumb :items="[{ label: 'Hunt' }]" />
       </div>
       <HuntAllSection :initial="data ?? null" :loading="status === 'pending'" :failed="Boolean(error) && error?.statusCode !== 404" />
     </div>

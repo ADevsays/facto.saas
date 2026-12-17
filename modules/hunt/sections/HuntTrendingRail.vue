@@ -17,7 +17,7 @@ const { data } = config.public.huntEnabled
   <aside v-if="data?.items?.length" class="hunt-rail mx-auto mt-8 w-full max-w-5xl overflow-hidden rounded-3xl border border-white/10 bg-surface-elevated p-4 sm:p-5">
     <div class="mb-4 flex items-center justify-between">
       <h2 class="font-serif text-lg text-white">Hunt</h2>
-      <NuxtLink :to="localePath('/hunt')" class="text-[10px] uppercase tracking-wider text-cyan-200 hover:text-white">{{ t?.title }}</NuxtLink>
+      <NuxtLink :to="localePath('/hunt/all')" class="text-[10px] uppercase tracking-wider text-cyan-200 hover:text-white">{{ t?.title }}</NuxtLink>
     </div>
     <div class="flex gap-3 overflow-x-auto pb-1 xl:flex-col xl:overflow-visible xl:pb-0">
       <NuxtLink v-for="item in data.items" :key="item.entryId" :to="localePath(`/saas/${item.slug}`)" class="flex min-w-[210px] items-center gap-3 rounded-2xl px-2 py-2 transition hover:bg-white/5 xl:min-w-0">
