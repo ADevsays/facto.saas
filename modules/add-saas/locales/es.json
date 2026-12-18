@@ -24,7 +24,11 @@
     "email": "Email (Privado)",
     "emailPlaceholder": "hola@tuweb.com",
     "emailTooltip": "Con este email podrás reclamar y verificar la autoría de esta startup más adelante.",
-    "emailWarning": "⚠️ Atención: Si cambias tu email perderás el acceso actual a esta pantalla. Tendrás que volver a verificar tu identidad con el nuevo correo para poder gestionar la startup en el futuro."
+    "emailWarning": "⚠️ Atención: Si cambias tu email perderás el acceso actual a esta pantalla. Tendrás que volver a verificar tu identidad con el nuevo correo para poder gestionar la startup en el futuro.",
+    "putInHunt": "Poner en Hunt (lanzamientos de la semana)",
+    "huntTagline": "Frase corta para Hunt",
+    "huntTaglineError": "La frase debe tener entre 10 y 140 caracteres.",
+    "huntTaglineLinkError": "La frase no puede incluir enlaces ni dominios."
   },
   "provider": {
     "select": "Escoge tu proveedor",

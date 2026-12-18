@@ -3,6 +3,7 @@ import { getEntryOwner } from '../../../services/owner.service'
 import { filterHuntLongDescription } from '../../../services/comment-filter.service'
 import { readHuntBody, requireHunt, requireUuid } from '../../../utils/http'
 import { isMissingColumn } from '../../../utils/schema-compat'
+import { huntTaglineHasLink } from '~/modules/hunt/utils/tagline'
 
 export default defineEventHandler(async (event) => {
   requireHunt(event)
@@ -25,6 +26,8 @@ export default defineEventHandler(async (event) => {
   if ('tagline' in body || !('longDescription' in body)) {
     const tagline = typeof body?.tagline === 'string' ? body.tagline.normalize('NFKC').replace(/\s+/g, ' ').trim() : ''
     if (tagline.length > 140) throw createError({ statusCode: 422, statusMessage: 'Tagline must be 140 characters or fewer' })
+    // La frase se muestra en Hunt y en Telegram, donde un dominio queda como enlace activo.
+    if (huntTaglineHasLink(tagline)) throw createError({ statusCode: 422, statusMessage: 'Tagline cannot contain links', data: { code: 'tagline_has_link' } })
     // Una frase igual a la guardada no cuenta como edición: permite guardar texto y descripción juntos.
     if (entry.status === 'published' && tagline !== (entry.tagline || '')) throw createError({ statusCode: 409, statusMessage: 'Published entries cannot be edited here' })
     if (entry.status !== 'published') updates.tagline = tagline || null

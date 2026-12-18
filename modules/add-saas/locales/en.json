@@ -24,7 +24,11 @@
     "email": "Email (Private)",
     "emailPlaceholder": "hello@yourweb.com",
     "emailTooltip": "With this email you will be able to claim and verify the authorship of this startup later.",
-    "emailWarning": "⚠️ Attention: If you change your email you will lose current access to this screen. You will have to re-verify your identity with the new email to manage the startup in the future."
+    "emailWarning": "⚠️ Attention: If you change your email you will lose current access to this screen. You will have to re-verify your identity with the new email to manage the startup in the future.",
+    "putInHunt": "Put in Hunt (weekly launches)",
+    "huntTagline": "Short tagline for Hunt",
+    "huntTaglineError": "The tagline must be between 10 and 140 characters.",
+    "huntTaglineLinkError": "The tagline cannot include links or domains."
   },
   "provider": {
     "select": "Choose your provider",

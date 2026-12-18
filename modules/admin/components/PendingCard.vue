@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PendingSaas } from '../composables/usePendingReview'
 import { safeHref } from '~/utils/safeUrl'
+import { huntTaglineProblem } from '~/modules/hunt/utils/tagline'
 
 const props = defineProps<{
   saas: PendingSaas
@@ -8,7 +9,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  approve: [id: string]
+  approve: [id: string, huntTagline?: string]
   reject: [id: string]
 }>()
 
@@ -22,6 +23,15 @@ const formattedDate = computed(() => {
 })
 
 const category = computed(() => props.saas.categories?.[0]?.name ?? null)
+
+const huntTagline = ref(props.saas.hunt?.tagline ?? '')
+const huntTaglineIssue = computed(() => huntTaglineProblem(huntTagline.value))
+const huntTaglineValid = computed(() => huntTaglineIssue.value === null)
+
+// La frase se envia solo si es valida; si no, la entrada de Hunt queda en borrador.
+function onApprove() {
+  emit('approve', props.saas.id, props.saas.hunt && huntTaglineValid.value ? huntTagline.value.trim() : undefined)
+}
 </script>
 
 <template>
@@ -90,6 +100,23 @@ const category = computed(() => props.saas.categories?.[0]?.name ?? null)
         </div>
       </div>
 
+      <!-- Frase de Hunt -->
+      <div v-if="saas.hunt" class="flex flex-col gap-2">
+        <label class="text-[10px] uppercase tracking-widest text-[#00D4FF]/70 font-medium">Frase de Hunt</label>
+        <input
+          v-model="huntTagline"
+          type="text"
+          maxlength="140"
+          :disabled="actionLoading"
+          placeholder="Frase corta para Hunt"
+          class="w-full bg-white/[0.03] border border-white/10 rounded-xl px-3 py-2 text-[12px] text-white font-light outline-none focus:border-[#00D4FF]/50"
+        />
+        <span class="flex justify-between gap-3 text-[10px] text-neutral-600">
+          <span v-if="huntTagline.trim() && !huntTaglineValid" class="text-red-400/80">{{ huntTaglineIssue === 'link' ? 'Sin enlaces ni dominios' : 'Entre 10 y 140 caracteres' }}</span>
+          <span class="ml-auto">{{ huntTagline.length }}/140</span>
+        </span>
+      </div>
+
       <!-- Divider -->
       <div class="h-px bg-white/[0.05]" />
 
@@ -98,7 +125,7 @@ const category = computed(() => props.saas.categories?.[0]?.name ?? null)
         <!-- Approve -->
         <button
           :disabled="actionLoading"
-          @click="emit('approve', saas.id)"
+          @click="onApprove"
           class="group/btn relative flex-1 inline-flex items-center justify-center gap-2 bg-white text-black font-bold uppercase tracking-widest text-[10px] rounded-full px-4 py-2.5 transition-all duration-700 hover:scale-[1.03] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100"
           style="box-shadow: 0 0 15px rgba(255,255,255,0.3), 0 0 30px rgba(0,212,255,0.2);"
         >

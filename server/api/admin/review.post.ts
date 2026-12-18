@@ -4,8 +4,9 @@ import { sendFoundersReport } from '~/modules/leadmagnets/server/services/email'
 import { NotifierOrchestrator } from '~/modules/notifier/server/services/notifier.orchestrator'
 import { notifyNewStartupUnlessHunt } from '~/modules/notifier/server/services/hunt-new-startup.guard'
 import { assertSecret, requireMethod } from '~/server/utils/secretGuard'
+import { normalizeHuntTagline } from '~/modules/hunt/utils/tagline'
 
-function buildApprovalEmail(name: string, slug: string | null, siteUrl: string): string {
+function buildApprovalEmail(name: string, slug: string | null, siteUrl: string, inHunt = false): string {
   const profileUrl = slug ? `${siteUrl}/saas/${slug}` : siteUrl
   return `<!DOCTYPE html>
 <html lang="es">
@@ -45,6 +46,7 @@ function buildApprovalEmail(name: string, slug: string | null, siteUrl: string):
                 <strong style="color:#ffffff;font-weight:600;">${name}</strong>.
                 Tu página ya es <span style="color:#00D4FF;">visible en el ranking público</span>.
               </p>
+              ${inHunt ? `<p style="margin:0 0 16px 0;font-size:14px;font-weight:300;color:#a0a0b0;line-height:1.7;letter-spacing:0.03em;">También está en <span style="color:#ffffff;font-weight:400;">Hunt</span> esta semana. <a href="${profileUrl}" target="_blank" style="color:#00D4FF;text-decoration:none;">Ver su ficha en Hunt →</a></p>` : ''}
               <p style="margin:0 0 32px 0;font-size:14px;font-weight:300;color:#606070;line-height:1.7;letter-spacing:0.03em;">
                 Si quieres mostrar tu MRR real y hacer tu perfil más completo,
                 conecta tu proveedor de pagos desde tu página de Facto.
@@ -164,11 +166,60 @@ function buildRejectionEmail(name: string, siteUrl: string): string {
 </html>`
 }
 
+// Al aprobar: publica la entrada de Hunt pendiente si tiene frase valida (la nueva o la existente).
+async function publishPendingHuntEntry(saasId: string, providedTagline: string | null): Promise<boolean> {
+  const { data: huntEntry, error } = await supabase
+    .from('hunt_entries')
+    .select('id, tagline')
+    .eq('saas_id', saasId)
+    .in('status', ['pending_review', 'draft'])
+    .maybeSingle()
+  if (error) {
+    console.error('[admin/review] Hunt lookup error:', error.message)
+    return false
+  }
+  if (!huntEntry) return false
+
+  const tagline = providedTagline ?? normalizeHuntTagline(huntEntry.tagline)
+  if (!tagline) {
+    await supabase.from('hunt_entries').update({ status: 'draft' }).eq('id', huntEntry.id)
+    return false
+  }
+  if (tagline !== huntEntry.tagline) {
+    const { error: taglineError } = await supabase.from('hunt_entries').update({ tagline }).eq('id', huntEntry.id)
+    if (taglineError) {
+      console.error('[admin/review] Hunt tagline update error:', taglineError.message)
+      return false
+    }
+  }
+
+  const { data: published, error: publishError } = await supabase.rpc('hunt_publish_entry', { p_entry_id: huntEntry.id })
+  if (publishError || (published as any)?.status !== 'published') {
+    console.error('[admin/review] Hunt publish error:', publishError?.message)
+    await supabase.from('hunt_entries').update({ status: 'draft' }).eq('id', huntEntry.id)
+    return false
+  }
+  new NotifierOrchestrator().notifyHuntLaunchReactive(huntEntry.id).catch(e => {
+    console.error('[admin/review] Error notifying Hunt launch:', e)
+  })
+  return true
+}
+
+// Al rechazar: oculta la entrada de Hunt que siga abierta.
+async function hideOpenHuntEntry(saasId: string): Promise<void> {
+  const { error } = await supabase
+    .from('hunt_entries')
+    .update({ status: 'hidden' })
+    .eq('saas_id', saasId)
+    .in('status', ['pending_review', 'draft'])
+  if (error) console.error('[admin/review] Hunt hide error:', error.message)
+}
+
 export default defineEventHandler(async (event) => {
   requireMethod(event, ['POST'])
   assertSecret(event, process.env.ADMIN_SECRET_KEY, { headerNames: ['x-admin-key', 'authorization'] })
 
-  const body = await readBody<{ saasId: string; action: 'approve' | 'reject' }>(event)
+  const body = await readBody<{ saasId: string; action: 'approve' | 'reject'; huntTagline?: string }>(event)
 
   if (!body.saasId || !['approve', 'reject'].includes(body.action)) {
     throw createError({ statusCode: 400, message: 'saasId and action (approve|reject) are required' })
@@ -203,6 +254,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: 'No se pudo actualizar la startup' })
   }
 
+  let huntPublished = false
+  if (body.action === 'approve') huntPublished = await publishPendingHuntEntry(body.saasId, normalizeHuntTagline(body.huntTagline))
+  else await hideOpenHuntEntry(body.saasId)
+
   // Entering the public ranking counts as a move from "unranked" (oldMrr null)
   if (body.action === 'approve' && (entry as any).mrr !== null && (entry as any).mrr !== undefined) {
     triggerRankingMoveCheck({ startupId: body.saasId, oldMrr: null, newMrr: Number((entry as any).mrr) })
@@ -217,7 +272,7 @@ export default defineEventHandler(async (event) => {
       sendFoundersReport({
         to: entry.founder_email,
         subject: `¡${saasName} ha sido aprobada en Facto!`,
-        html: buildApprovalEmail(saasName, entry.slug, siteUrl)
+        html: buildApprovalEmail(saasName, entry.slug, siteUrl, huntPublished)
       }).catch(e => console.error('[Review] Error sending approval email:', e))
 
       const orchestrator = new NotifierOrchestrator()

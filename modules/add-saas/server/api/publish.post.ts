@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import { triggerRankingMoveCheck } from '~/modules/notifier/server/services/ranking-move-notifier.service'
 import { supabase } from '~/server/lib/supabase'
 import type { SaasSubmission } from '~/modules/add-saas/types'
-import { processProviderInfo, upsertSaasEntry } from '../services/saas.service'
+import { processProviderInfo, toStartupSlug, upsertSaasEntry } from '../services/saas.service'
+import { guardSubmission, normalizeFounderEmail } from '../services/submission-guard'
 import { sendFoundersReport } from '~/modules/leadmagnets/server/services/email'
 import { sendFounderWelcomeEmail, escapeHtml, clampText } from '../services/founderEmail'
 import { getFounderSessionEmail } from '../utils/founder-guards'
@@ -10,6 +12,7 @@ import { uploadOptimizedLogo } from '~/server/utils/logo-storage'
 import { findMissingCategorySlugs, normalizeCategorySlugs, normalizeWebsiteUrl } from '../../utils/submission'
 import { readHuntBody, requireHunt } from '~/modules/hunt/server/utils/http'
 import { filterHuntLongDescription } from '~/modules/hunt/server/services/comment-filter.service'
+import { huntTaglineProblem, normalizeHuntTagline } from '~/modules/hunt/utils/tagline'
 
 // Ventana de correos de bienvenida: maximo 5 por hora y por IP+email (memoria del proceso).
 const WELCOME_WINDOW_MS = 60 * 60 * 1000
@@ -49,20 +52,66 @@ async function assertFounderCanUpdate(event: any, saasId: string) {
   }
 }
 
+// Respuesta de alta pendiente falsa para altas descartadas: la forma es la de upsertSaasEntry, sin tocar la BD.
+function shadowStartupProfile(
+  body: SaasSubmission,
+  websiteUrl: string | null,
+  matchedCategories: { id: string, name: string, slug: string }[],
+  matchedCountry: { id: number, name: string, slug: string, flag: string } | null
+) {
+  const name = body.name.trim()
+  return {
+    id: randomUUID(),
+    name,
+    slug: body.isIncognito ? null : toStartupSlug(name),
+    logoUrl: null,
+    websiteUrl,
+    founderName: body.founderName || null,
+    startupType: (body as any).startupType ?? null,
+    category: matchedCategories[0]?.name ?? '',
+    categories: matchedCategories,
+    country: matchedCountry,
+    provider: body.providerSlug ?? null,
+    isIncognito: !!body.isIncognito,
+    mrr: null,
+    currency: 'USD',
+    publishedAt: null,
+    status: 'pending_review',
+    created: true,
+    duplicate: false,
+    ...(body.source === 'hunt' && { hunt: { id: randomUUID(), status: 'pending_review', tagline: body.hunt?.tagline ?? null } })
+  }
+}
+
 export default defineEventHandler(async (event) => {
   const body = await readHuntBody<SaasSubmission>(event, 12 * 1024 * 1024)
   if (event.context.huntSubmitOnly) body.source = 'hunt'
   if (body.source === 'hunt') {
     requireHunt(event)
     if (body.id) throw createError({ statusCode: 409, statusMessage: 'Existing startups must enable Hunt from the dashboard', data: { code: 'existing_entry_use_dashboard' } })
-    const founderEmail = typeof body.founderEmail === 'string' ? body.founderEmail.trim().toLowerCase() : ''
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(founderEmail)) throw createError({ statusCode: 422, statusMessage: 'A valid founder email is required', data: { code: 'invalid_founder_email' } })
-    body.founderEmail = founderEmail
-    const tagline = body.hunt?.tagline?.normalize('NFKC').replace(/\s+/g, ' ').trim() || ''
-    if (tagline.length < 10 || tagline.length > 140) throw createError({ statusCode: 422, statusMessage: 'Invalid Hunt tagline', data: { code: 'startup_not_publishable' } })
+    const tagline = normalizeHuntTagline(body.hunt?.tagline)
+    if (!tagline) throw createError({ statusCode: 422, statusMessage: 'Invalid Hunt tagline', data: { code: 'startup_not_publishable', reason: huntTaglineProblem(body.hunt?.tagline) } })
     const description = filterHuntLongDescription(body.hunt?.longDescription)
     if (!description.ok) throw createError({ statusCode: 422, statusMessage: 'Invalid Hunt long description', data: { code: 'long_description_rejected', reason: description.reason } })
     body.hunt = { tagline, longDescription: description.value }
+  }
+
+  // Formulario normal con "Poner en Hunt": la frase se valida antes de crear nada, para no dejar un alta a medias.
+  const normalHuntTagline = body.source !== 'hunt' && body.putInHunt === true && !body.id
+    ? normalizeHuntTagline(body.hunt?.tagline)
+    : null
+  if (body.source !== 'hunt' && body.putInHunt === true && !body.id && !normalHuntTagline) {
+    throw createError({ statusCode: 422, statusMessage: 'Invalid Hunt tagline', data: { code: 'invalid_hunt_tagline', reason: huntTaglineProblem(body.hunt?.tagline) } })
+  }
+
+  // Altas nuevas (formulario normal y /hunt): correo obligatorio, con una sola @ y dominio canónico.
+  // Se valida antes de cualquier consulta para que un envío basura no cueste lecturas de BD.
+  let founderEmailDomain = ''
+  if (!body.id) {
+    const founder = normalizeFounderEmail(body.founderEmail)
+    if (!founder) throw createError({ statusCode: 422, statusMessage: 'A valid founder email is required', data: { code: 'invalid_founder_email' } })
+    body.founderEmail = founder.email
+    founderEmailDomain = founder.domain
   }
 
   // 1. Guard clauses for essential fields
@@ -103,6 +152,14 @@ export default defineEventHandler(async (event) => {
     matchedCountry = c
   }
 
+  // 3.5 Anti-spam: solo altas nuevas, antes de procesar proveedor, subir logo o escribir nada.
+  if (!body.id) {
+    if (await guardSubmission(event, founderEmailDomain) === 'shadow') {
+      console.warn(`[Publish] shadow-rejected domain=${founderEmailDomain}`)
+      return shadowStartupProfile(body, websiteUrl, matchedCategories, matchedCountry)
+    }
+  }
+
   // 4. Process Provider & MRR
   const pData = await processProviderInfo(body, event)
 
@@ -139,6 +196,37 @@ export default defineEventHandler(async (event) => {
     ;(finalEntry as any).hunt = huntEntry || null
   }
 
+  // Formulario normal con "Poner en Hunt": entrada pendiente hasta la aprobacion, o publicada ya si la startup entra verificada.
+  let normalHuntPublished = false
+  const normalFounderEmail = body.founderEmail?.trim().toLowerCase() || ''
+  if (normalHuntTagline && finalEntry.created) {
+    try {
+      const { data: founder } = normalFounderEmail
+        ? await supabase.from('founders').select('id').eq('email', normalFounderEmail).maybeSingle()
+        : { data: null }
+      const { data: huntEntry, error: huntError } = await supabase.from('hunt_entries').upsert({
+        saas_id: finalEntry.id,
+        created_by_founder_id: founder?.id || null,
+        status: finalEntry.status === 'published' ? 'draft' : 'pending_review',
+        tagline: normalHuntTagline
+      }, { onConflict: 'saas_id', ignoreDuplicates: true }).select('id,status,tagline').maybeSingle()
+      if (huntError) throw huntError
+      if (huntEntry) {
+        ;(finalEntry as any).hunt = huntEntry
+        if (finalEntry.status === 'published') {
+          const { data: published, error: publishError } = await supabase.rpc('hunt_publish_entry', { p_entry_id: huntEntry.id })
+          if (publishError) throw publishError
+          if ((published as any)?.status === 'published') {
+            normalHuntPublished = true
+            ;(finalEntry as any).hunt = { ...huntEntry, status: 'published' }
+          }
+        }
+      }
+    } catch (e) {
+      console.error('[Publish] Error creating Hunt entry from normal form:', e)
+    }
+  }
+
   // 5.5 Notify founder upon registration
   if (finalEntry.created && body.founderEmail?.trim()) {
     const config = useRuntimeConfig()
@@ -165,7 +253,12 @@ export default defineEventHandler(async (event) => {
       console.error('[Publish] Error notifying Hunt launch:', e)
     })
   }
-  if (finalEntry.created && finalEntry.status === 'published' && body.source !== 'hunt') {
+  if (normalHuntPublished) {
+    new NotifierOrchestrator().notifyHuntLaunchReactive((finalEntry as any).hunt.id).catch(e => {
+      console.error('[Publish] Error notifying Hunt launch:', e)
+    })
+  }
+  if (finalEntry.created && finalEntry.status === 'published' && body.source !== 'hunt' && !normalHuntPublished) {
     const orchestrator = new NotifierOrchestrator()
     orchestrator.notifyNewStartupReactive(finalEntry.id).catch(e => {
       console.error('[Publish] Error notifying Telegram channel:', e)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const props = defineProps<{
   loading: boolean
+  disabled?: boolean
   isUpdate?: boolean
   error?: string
   onSubmit: () => void
@@ -19,7 +20,7 @@ const { t } = useLanguage({ es, en })
     </div>
     <button
       @click="onSubmit"
-      :disabled="loading"
+      :disabled="loading || disabled"
       class="bg-white text-black font-bold uppercase tracking-[0.15em] text-[10px] px-8 py-3.5 rounded-xl transition-all duration-500 hover:scale-[1.02] active:scale-[0.98] shadow-xl hover:shadow-[#00D4FF]/20 disabled:opacity-50"
     >
       <span v-if="loading">{{ t.footer.submiting }}</span>

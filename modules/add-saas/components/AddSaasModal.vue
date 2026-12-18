@@ -27,6 +27,11 @@ const {
   detectedMrr, 
   huntTagline,
   huntLongDescription,
+  putInHunt,
+  huntTaglineOptIn,
+  huntTaglineValid,
+  huntTaglineIssue,
+  huntSubmitBlocked,
   form, 
   loading, 
   success, 
@@ -111,6 +116,20 @@ function handleGoBack() {
           />
 
           <AddSaasFormFields :form="form" />
+          <div v-if="source !== 'hunt' && !form.id" class="flex flex-col gap-4">
+            <label class="flex items-center gap-3 cursor-pointer select-none">
+              <input v-model="putInHunt" type="checkbox" class="h-4 w-4 accent-cyan-300" />
+              <span class="text-xs font-medium text-neutral-300">{{ t.fields.putInHunt }}</span>
+            </label>
+            <label v-if="putInHunt" class="block space-y-2">
+              <span class="text-xs font-medium text-neutral-300">{{ t.fields.huntTagline }}</span>
+              <input v-model="huntTagline" type="text" maxlength="140" :placeholder="huntT?.tagline_placeholder" class="w-full rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-cyan-200/50" />
+              <span class="flex justify-between gap-3 text-[10px] text-neutral-500">
+                <span v-if="huntTagline.trim() && !huntTaglineValid" class="text-red-400">{{ huntTaglineIssue === 'link' ? t.fields.huntTaglineLinkError : t.fields.huntTaglineError }}</span>
+                <span class="ml-auto">{{ huntTagline.length }}/140</span>
+              </span>
+            </label>
+          </div>
           <label v-if="source === 'hunt'" class="block space-y-2">
             <span class="text-xs font-medium text-neutral-300">{{ huntT?.tagline_label }}</span>
             <textarea v-model="huntTagline" minlength="10" maxlength="140" rows="3" required :placeholder="huntT?.tagline_placeholder" class="w-full resize-none rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none focus:border-cyan-200/50" />
@@ -123,7 +142,7 @@ function handleGoBack() {
           </label>
         </div>
 
-        <AddSaasFooter :loading="loading" :on-submit="onSubmit" :is-update="!!form.id" :error="error" />
+        <AddSaasFooter :loading="loading" :disabled="huntSubmitBlocked" :on-submit="onSubmit" :is-update="!!form.id" :error="error" />
       </div>
     </div>
   </Transition>

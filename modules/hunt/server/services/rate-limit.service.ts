@@ -32,12 +32,7 @@ export async function enforceHuntLimit(
   extraBuckets: { key: string; limit: number }[] = []
 ) {
   const secret = abuseSecret(event)
-  const ip = getHuntClientIp(event) || 'unknown'
-  const mappedIpv4 = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)?.[1]
-  const normalizedIp = mappedIpv4 || ip
-  // IPv6 por /48 (un sitio): con /64 un solo cliente rota ~65.000 subredes y evade los topes
-  const prefix = isIPv4(normalizedIp) ? `${normalizedIp.split('.').slice(0, 3).join('.')}.0/24`
-    : isIPv6(normalizedIp) ? `${expandIpv6(normalizedIp).slice(0, 3).join(':')}::/48` : 'unknown'
+  const prefix = huntIpPrefix(event)
   const ipDigest = createHmac('sha256', secret).update(prefix).digest('hex')
   const buckets: { key: string; limit: number }[] = [
     ...(actorId ? [{ key: `actor:${actorId}`, limit: actorLimit }] : []),
@@ -54,6 +49,18 @@ export async function enforceHuntLimit(
     setResponseHeader(event, 'Retry-After', windowSeconds)
     throw createError({ statusCode: 429, statusMessage: 'Rate limit exceeded', data: { code: 'rate_limited' } })
   }
+}
+
+/**
+ * Bloque de red del cliente: /24 en IPv4 y /48 en IPv6 (un sitio). Con /64 un solo cliente rota ~65.000
+ * subredes y evade los topes. Devuelve 'unknown' si no hay IP utilizable.
+ */
+export function huntIpPrefix(event: H3Event): string {
+  const ip = getHuntClientIp(event) || ''
+  const normalizedIp = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i)?.[1] || ip
+  if (isIPv4(normalizedIp)) return `${normalizedIp.split('.').slice(0, 3).join('.')}.0/24`
+  if (isIPv6(normalizedIp)) return `${expandIpv6(normalizedIp).slice(0, 3).join(':')}::/48`
+  return 'unknown'
 }
 
 function expandIpv6(ip: string) {

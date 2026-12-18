@@ -2,6 +2,7 @@ import { useAddSaasModal } from '~/composables/useAddSaasModal'
 import { useSaasList } from '~/composables/useSaasList'
 import { SingleFlight } from '../utils/submission'
 import type { PaymentProvider } from '../types'
+import { huntTaglineHasLink, huntTaglineProblem } from '~/modules/hunt/utils/tagline'
 
 export function useAddSaasForm() {
   const { close, prefillData, source } = useAddSaasModal()
@@ -12,6 +13,7 @@ export function useAddSaasForm() {
   const detectedMrr = ref<number | null>(null)
   const huntTagline = ref('')
   const huntLongDescription = ref('')
+  const putInHunt = ref(true)
   
   const form = ref({
     id: undefined as string | undefined,
@@ -31,6 +33,12 @@ export function useAddSaasForm() {
   const error = ref('')
   const publishedData = ref<any>(null)
   const submitGate = new SingleFlight<void>()
+
+  // Formulario normal (no lanzamiento): la casilla "Poner en Hunt" solo aplica al alta nueva.
+  const huntTaglineOptIn = computed(() => source.value !== 'hunt' && !form.value.id && putInHunt.value)
+  const huntTaglineIssue = computed(() => huntTaglineProblem(huntTagline.value))
+  const huntTaglineValid = computed(() => huntTaglineIssue.value === null)
+  const huntSubmitBlocked = computed(() => huntTaglineOptIn.value && !huntTaglineValid.value)
 
   function applyPrefill() {
     if (!prefillData.value) return
@@ -73,6 +81,17 @@ export function useAddSaasForm() {
         setTimeout(() => { error.value = '' }, 4000)
         return
       }
+      if ((source.value === 'hunt' || huntTaglineOptIn.value) && huntTaglineHasLink(huntTagline.value)) {
+        error.value = 'La frase no puede incluir enlaces ni dominios.'
+        setTimeout(() => { error.value = '' }, 4000)
+        return
+      }
+
+      if (huntSubmitBlocked.value) {
+        error.value = 'La frase para Hunt debe tener entre 10 y 140 caracteres.'
+        setTimeout(() => { error.value = '' }, 4000)
+        return
+      }
 
       loading.value = true
       error.value = ''
@@ -85,7 +104,10 @@ export function useAddSaasForm() {
         providerKey: apiKey.value || undefined,
         isIncognito: false,
         source: source.value,
-        hunt: source.value === 'hunt' ? { tagline: huntTagline.value.trim(), longDescription: huntLongDescription.value.trim() || null } : undefined
+        hunt: source.value === 'hunt'
+          ? { tagline: huntTagline.value.trim(), longDescription: huntLongDescription.value.trim() || null }
+          : huntTaglineOptIn.value ? { tagline: huntTagline.value.trim() } : undefined,
+        putInHunt: huntTaglineOptIn.value
       }
 
       const response = await $fetch<any>(source.value === 'hunt' ? '/api/hunt/submit' : '/api/publish', {
@@ -134,6 +156,7 @@ export function useAddSaasForm() {
     detectedMrr.value = null
     huntTagline.value = ''
     huntLongDescription.value = ''
+    putInHunt.value = true
     publishedData.value = null
   }
 
@@ -143,6 +166,11 @@ export function useAddSaasForm() {
     detectedMrr,
     huntTagline,
     huntLongDescription,
+    putInHunt,
+    huntTaglineOptIn,
+    huntTaglineValid,
+    huntTaglineIssue,
+    huntSubmitBlocked,
     form,
     loading,
     success,
