@@ -2,6 +2,7 @@
 import type { PendingSaas } from '../composables/usePendingReview'
 import { safeHref } from '~/utils/safeUrl'
 import { huntTaglineProblem } from '~/modules/hunt/utils/tagline'
+import { useAdminAuth } from '../composables/useAdminAuth'
 
 const props = defineProps<{
   saas: PendingSaas
@@ -27,6 +28,29 @@ const category = computed(() => props.saas.categories?.[0]?.name ?? null)
 const huntTagline = ref(props.saas.hunt?.tagline ?? '')
 const huntTaglineIssue = computed(() => huntTaglineProblem(huntTagline.value))
 const huntTaglineValid = computed(() => huntTaglineIssue.value === null)
+
+// Sugerencia de frase a partir de la descripción de la web (útil para altas sin propuesta de valor).
+const { getHeaders } = useAdminAuth()
+const suggesting = ref(false)
+const suggestMessage = ref('')
+watch(huntTagline, () => { suggestMessage.value = '' })
+async function suggestTagline() {
+  suggesting.value = true
+  suggestMessage.value = ''
+  try {
+    const res = await $fetch<{ tagline: string | null }>('/api/admin/hunt-tagline', {
+      method: 'POST',
+      headers: getHeaders(),
+      body: { saasId: props.saas.id }
+    })
+    if (res.tagline) huntTagline.value = res.tagline
+    else suggestMessage.value = 'No encontré una descripción usable en su web'
+  } catch {
+    suggestMessage.value = 'No se pudo leer su web'
+  } finally {
+    suggesting.value = false
+  }
+}
 
 // La frase se envia solo si es valida; si no, la entrada de Hunt queda en borrador.
 function onApprove() {
@@ -102,7 +126,17 @@ function onApprove() {
 
       <!-- Frase de Hunt -->
       <div v-if="saas.hunt" class="flex flex-col gap-2">
-        <label class="text-[10px] uppercase tracking-widest text-[#00D4FF]/70 font-medium">Frase de Hunt</label>
+        <div class="flex items-center justify-between gap-3">
+          <label class="text-[10px] uppercase tracking-widest text-[#00D4FF]/70 font-medium">Frase de Hunt</label>
+          <button
+            type="button"
+            :disabled="actionLoading || suggesting"
+            class="text-[10px] uppercase tracking-widest text-neutral-400 hover:text-white transition-colors disabled:opacity-40"
+            @click="suggestTagline"
+          >
+            {{ suggesting ? 'Leyendo web…' : 'Sugerir frase' }}
+          </button>
+        </div>
         <input
           v-model="huntTagline"
           type="text"
@@ -112,7 +146,8 @@ function onApprove() {
           class="w-full bg-white/[0.03] border border-white/10 rounded-xl px-3 py-2 text-[12px] text-white font-light outline-none focus:border-[#00D4FF]/50"
         />
         <span class="flex justify-between gap-3 text-[10px] text-neutral-600">
-          <span v-if="huntTagline.trim() && !huntTaglineValid" class="text-red-400/80">{{ huntTaglineIssue === 'link' ? 'Sin enlaces ni dominios' : 'Entre 10 y 140 caracteres' }}</span>
+          <span v-if="suggestMessage" class="text-amber-400/80">{{ suggestMessage }}</span>
+          <span v-else-if="huntTagline.trim() && !huntTaglineValid" class="text-red-400/80">{{ huntTaglineIssue === 'link' ? 'Sin enlaces ni dominios' : 'Entre 10 y 140 caracteres' }}</span>
           <span class="ml-auto">{{ huntTagline.length }}/140</span>
         </span>
       </div>

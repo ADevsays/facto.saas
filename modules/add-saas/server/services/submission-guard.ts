@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 import { supabase } from '~/server/lib/supabase'
 import { huntIpPrefix, huntLimitDigest } from '~/modules/hunt/server/services/rate-limit.service'
-import { domainWithParents, isPublicEmailDomain, registrableDomain } from '../../utils/email-domain'
+import { domainWithParents, emailDomain, isPublicEmailDomain, registrableDomain } from '../../utils/email-domain'
 
 export { emailDomain, normalizeFounderEmail, PUBLIC_EMAIL_DOMAINS } from '../../utils/email-domain'
 
@@ -117,4 +117,18 @@ export async function guardSubmission(event: H3Event, emailDomainValue: string):
   // si no, cinco envíos con a@x.gmail.com dejarían vetado Gmail entero.
   if (isPublicEmailDomain(emailDomainValue) || isPublicEmailDomain(registrable)) return 'ok'
   return domainGate(event, registrable)
+}
+
+/**
+ * true si el correo pertenece a un dominio vetado. Para decidir si se envían correos o avisos (p. ej. al aprobar
+ * startups de un dominio vetado que el admin decide publicar): si la consulta falla, responde false.
+ */
+export async function isFounderEmailBlocked(email: string | null | undefined): Promise<boolean> {
+  const domain = email ? emailDomain(email) : ''
+  if (!domain) return false
+  try {
+    return await isBlockedDomain(domain)
+  } catch {
+    return false
+  }
 }

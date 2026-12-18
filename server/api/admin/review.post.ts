@@ -5,6 +5,7 @@ import { NotifierOrchestrator } from '~/modules/notifier/server/services/notifie
 import { notifyNewStartupUnlessHunt } from '~/modules/notifier/server/services/hunt-new-startup.guard'
 import { assertSecret, requireMethod } from '~/server/utils/secretGuard'
 import { normalizeHuntTagline } from '~/modules/hunt/utils/tagline'
+import { isFounderEmailBlocked } from '~/modules/add-saas/server/services/submission-guard'
 
 function buildApprovalEmail(name: string, slug: string | null, siteUrl: string, inHunt = false): string {
   const profileUrl = slug ? `${siteUrl}/saas/${slug}` : siteUrl
@@ -167,7 +168,7 @@ function buildRejectionEmail(name: string, siteUrl: string): string {
 }
 
 // Al aprobar: publica la entrada de Hunt pendiente si tiene frase valida (la nueva o la existente).
-async function publishPendingHuntEntry(saasId: string, providedTagline: string | null): Promise<boolean> {
+async function publishPendingHuntEntry(saasId: string, providedTagline: string | null, notify = true): Promise<boolean> {
   const { data: huntEntry, error } = await supabase
     .from('hunt_entries')
     .select('id, tagline')
@@ -199,9 +200,11 @@ async function publishPendingHuntEntry(saasId: string, providedTagline: string |
     await supabase.from('hunt_entries').update({ status: 'draft' }).eq('id', huntEntry.id)
     return false
   }
-  new NotifierOrchestrator().notifyHuntLaunchReactive(huntEntry.id).catch(e => {
-    console.error('[admin/review] Error notifying Hunt launch:', e)
-  })
+  if (notify) {
+    new NotifierOrchestrator().notifyHuntLaunchReactive(huntEntry.id).catch(e => {
+      console.error('[admin/review] Error notifying Hunt launch:', e)
+    })
+  }
   return true
 }
 
@@ -254,8 +257,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: 'No se pudo actualizar la startup' })
   }
 
+  // Startups de un dominio vetado que el admin decide publicar: sin correos (no gastan envíos de Brevo)
+  // ni avisos en Telegram, para no inundar el canal ni escribir al servicio que las envió.
+  const silent = await isFounderEmailBlocked(entry.founder_email)
+
   let huntPublished = false
-  if (body.action === 'approve') huntPublished = await publishPendingHuntEntry(body.saasId, normalizeHuntTagline(body.huntTagline))
+  if (body.action === 'approve') huntPublished = await publishPendingHuntEntry(body.saasId, normalizeHuntTagline(body.huntTagline), !silent)
   else await hideOpenHuntEntry(body.saasId)
 
   // Entering the public ranking counts as a move from "unranked" (oldMrr null)
@@ -263,7 +270,9 @@ export default defineEventHandler(async (event) => {
     triggerRankingMoveCheck({ startupId: body.saasId, oldMrr: null, newMrr: Number((entry as any).mrr) })
   }
 
-  if (entry.founder_email) {
+  if (silent) {
+    console.info(`[admin/review] ${body.action} sin correos ni avisos (dominio vetado) saas=${body.saasId}`)
+  } else if (entry.founder_email) {
     const saasName = entry.name || 'Tu startup'
     const config = useRuntimeConfig()
     const siteUrl = config.public.siteUrl || 'https://factosaas.com'

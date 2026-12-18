@@ -26,3 +26,28 @@ export function normalizeHuntTagline(value: unknown): string | null {
   if (huntTaglineProblem(value)) return null
   return cleanTagline(value as string)
 }
+
+/**
+ * Propone una frase de Hunt a partir de la meta descripción de una web: quita URLs y dominios, se queda con la
+ * primera frase si cabe y si no corta en un límite de palabra. Devuelve null si no sale una frase válida.
+ */
+export function taglineFromDescription(description: string | null | undefined): string | null {
+  if (!description) return null
+  const cleaned = description
+    .normalize('NFKC')
+    .replace(/(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+/gi, ' ')
+    .replace(new RegExp(BARE_DOMAIN.source, 'gi'), ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!cleaned) return null
+  const firstSentence = cleaned.match(/^.{10,140}?[.!?](?=\s|$)/)?.[0]
+  let candidate = firstSentence || cleaned
+  if (candidate.length > 140) {
+    const cut = candidate.slice(0, 140)
+    const lastSpace = cut.lastIndexOf(' ')
+    candidate = (lastSpace >= 60 ? cut.slice(0, lastSpace) : cut).replace(/[\s,;:–-]+$/, '')
+  }
+  candidate = candidate.replace(/[.]$/, '')
+  return normalizeHuntTagline(candidate)
+}

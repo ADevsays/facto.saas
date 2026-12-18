@@ -71,3 +71,17 @@ test('Hunt taglines reject links and bare domains but keep tech names', () => {
   assert.equal(normalizeHuntTagline('  El CRM   para  inmobiliarias  '), 'El CRM para inmobiliarias')
   assert.equal(normalizeHuntTagline('Compra en tienda.shop ahora'), null)
 })
+
+test('taglineFromDescription builds a valid Hunt tagline from a website description', async () => {
+  const { taglineFromDescription } = await import('../../hunt/utils/tagline.ts')
+  assert.equal(
+    taglineFromDescription('Family dentist in Pasadena, TX. Call us today at thepasadenatexasdentist.com for implants and cleanings.'),
+    'Family dentist in Pasadena, TX'
+  )
+  const long = 'We provide professional air duct and dryer vent cleaning and restoration services for homes and businesses across the greater metro area with certified technicians'
+  const out = taglineFromDescription(long)
+  assert.ok(out && out.length <= 140 && out.length >= 10)
+  assert.ok(!out!.endsWith(' '))
+  assert.equal(taglineFromDescription('Visit https://x.example'), null)
+  assert.equal(taglineFromDescription(null), null)
+})
