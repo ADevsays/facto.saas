@@ -16,8 +16,9 @@ const localePath = useLocalePath()
 <template>
   <article class="hunt-card group relative isolate cursor-pointer flex items-center gap-3 sm:gap-5 rounded-2xl border border-white/10 bg-surface-home-card backdrop-blur-sm px-3.5 sm:px-5 py-4 sm:py-[22.5px] transition-all duration-500" :style="{ '--card-accent': accent }">
     <NuxtLink :to="localePath(`/saas/${item.slug}`)" class="relative z-10 shrink-0 block" :aria-label="item.name" tabindex="-1">
-      <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#030305] border border-white/10 flex items-center justify-center overflow-hidden">
-        <SaasLogo :src="item.logoUrl" :alt="item.name" :initial="item.name?.[0] || 'S'" size="custom" class="w-full h-full text-lg" :website-url="item.websiteUrl" />
+      <!-- El logo llena el marco: mismo radio y sin el borde interno de SaasLogo (dejaba una franja negra con esquinas desiguales). -->
+      <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-[#030305] ring-1 ring-white/10 overflow-hidden">
+        <SaasLogo :src="item.logoUrl" :alt="item.name" :initial="item.name?.[0] || 'S'" size="custom" rounded="xl" class="w-full h-full text-lg !border-0 !rounded-xl" :website-url="item.websiteUrl" />
       </div>
     </NuxtLink>
 
