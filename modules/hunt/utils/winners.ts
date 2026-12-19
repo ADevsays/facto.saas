@@ -1,9 +1,8 @@
-// Regla de "Ganadores anteriores" (riel derecho):
-// el ganador de cada día de lanzamiento ya cerrado (launch_date < hoy en America/Bogota),
-// del más reciente al más antiguo, hasta `limit` días. Así la tarjeta nunca se vacía
-// mientras exista al menos un lanzamiento publicado en el pasado, aunque no haya
-// lanzamientos en los últimos 7 días. El ganador de un día sigue el orden de /hunt:
-// vote_score DESC, upvotes DESC, rating_average DESC NULLS LAST, launched_at ASC, id ASC.
+// Regla de "Ganadores anteriores" (riel derecho): ranking total por votos de todos los lanzamientos
+// publicados de Hunt (cualquier fecha de lanzamiento, incluida la semana en curso y hoy), sin ventana de
+// semanas ni de días. Solo entran lanzamientos con vote_score > 0, ordenados con compareHuntRank:
+// vote_score DESC, upvotes DESC, rating_average DESC NULLS LAST, launched_at ASC, id ASC (el mismo orden de /hunt).
+// El endpoint aplica el mismo orden y filtro en SQL; pickTopWinners es la versión pura de esa regla.
 
 export const HUNT_WINNERS_DEFAULT_LIMIT = 5
 export const HUNT_WINNERS_MAX_LIMIT = 10
@@ -38,15 +37,10 @@ export function compareHuntRank(a: HuntWinnerRow, b: HuntWinnerRow): number {
     || String(a.id).localeCompare(String(b.id))
 }
 
-export function pickRecentWinners<T extends HuntWinnerRow>(rows: T[], today: string, limit = HUNT_WINNERS_DEFAULT_LIMIT): T[] {
-  const byDay = new Map<string, T>()
-  for (const row of rows) {
-    if (!row?.launch_date || row.launch_date >= today) continue
-    const current = byDay.get(row.launch_date)
-    if (!current || compareHuntRank(row, current) < 0) byDay.set(row.launch_date, row)
-  }
-  return [...byDay.entries()]
-    .sort(([a], [b]) => b.localeCompare(a))
+/** Top `limit` lanzamientos con vote_score > 0 según compareHuntRank. No depende del orden de `rows`. */
+export function pickTopWinners<T extends HuntWinnerRow>(rows: T[], limit = HUNT_WINNERS_DEFAULT_LIMIT): T[] {
+  return rows
+    .filter(row => num(row.vote_score) > 0)
+    .sort(compareHuntRank)
     .slice(0, Math.max(0, limit))
-    .map(([, row]) => row)
 }

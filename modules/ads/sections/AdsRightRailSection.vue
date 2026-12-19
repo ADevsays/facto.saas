@@ -87,8 +87,7 @@ onMounted(async () => {
   if (!winners.value.length && !winnersLoading.value) {
     winnersLoading.value = true
     try {
-      // Ganador de cada uno de los últimos días con lanzamientos cerrados (no una ventana móvil de 7 días,
-      // que se vaciaba en cuanto pasaba una semana sin lanzamientos). Ver modules/hunt/utils/winners.ts.
+      // Ranking total por votos de los lanzamientos Hunt publicados. Ver modules/hunt/utils/winners.ts.
       const res = await $fetch<HuntWinnerItem[]>('/api/hunt/winners', { query: { limit: 5 } })
       if (Array.isArray(res) && res.length) winners.value = res.slice(0, 5)
     } catch {} finally {
@@ -142,7 +141,7 @@ function onEmptySlotClick(position: number) {
         <AdEmptyCard v-else :position="sideSlots[0].position" :price="sideSlots[0].currentPrice" placement="right_rail" rail @click="onEmptySlotClick" />
       </div>
 
-      <!-- 2. Ganadores anteriores (Hunt): ganador de cada uno de los últimos días con lanzamientos -->
+      <!-- 2. Ganadores anteriores (Hunt): ranking total por votos -->
       <section v-if="winners.length" class="hunt-rail-card rounded-2xl border border-white/10 bg-[#131316] p-4 flex flex-col">
         <div class="flex items-baseline justify-between gap-2 pb-3 border-b border-white/10">
           <h2 class="min-w-0 truncate whitespace-nowrap text-[11px] font-medium text-white tracking-tight leading-snug">
