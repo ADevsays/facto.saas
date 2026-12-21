@@ -21,7 +21,7 @@ const { items: catalog, fetchAll } = useSaasList({ server: false, scope: 'recomm
 const moreStartups = computed<SaasListItem[]>(() => footer.value.map(item => catalog.value.find(c => c.id === item.id) ?? ({
   id: item.id, name: item.name, slug: item.slug, logoUrl: item.logoUrl, websiteUrl: item.websiteUrl, founderName: null,
   description: null, isIncognito: false, mrr: null, currency: 'USD', category: item.category, categorySlug: '',
-  categories: [], country: null, provider: null, views: 0, publishedAt: ''
+  categories: [], country: null, provider: null, views: item.views ?? undefined, publishedAt: ''
 } as SaasListItem)))
 
 onMounted(() => { fetchAll() })

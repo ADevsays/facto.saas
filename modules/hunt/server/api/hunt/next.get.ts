@@ -14,7 +14,7 @@ let inFlight: Promise<MoreStartupItem[]> | null = null
 
 async function loadPool(): Promise<MoreStartupItem[]> {
   const { data, error } = await supabase.from('hunt_entries')
-    .select('saas_id,vote_score,saas_entries!inner(id,slug,name,logo_url,website_url,status,is_incognito,categories!saas_categories(name))')
+    .select('saas_id,vote_score,saas_entries!inner(id,slug,name,logo_url,website_url,status,is_incognito,views,categories!saas_categories(name))')
     .eq('status', 'published').eq('saas_entries.status', 'published').eq('saas_entries.is_incognito', false)
     .order('vote_score', { ascending: false }).order('upvotes_count', { ascending: false })
     .order('rating_average', { ascending: false, nullsFirst: false }).order('launched_at', { ascending: true }).order('id', { ascending: true })
@@ -23,7 +23,7 @@ async function loadPool(): Promise<MoreStartupItem[]> {
   return (data || []).map((row: any) => {
     const saas = Array.isArray(row.saas_entries) ? row.saas_entries[0] : row.saas_entries
     const category = Array.isArray(saas.categories) ? saas.categories[0] : saas.categories
-    return { id: saas.id, slug: saas.slug, name: saas.name || '', logoUrl: getPublicLogoUrl(saas.logo_url), websiteUrl: saas.website_url, category: category?.name || '', score: row.vote_score }
+    return { id: saas.id, slug: saas.slug, name: saas.name || '', logoUrl: getPublicLogoUrl(saas.logo_url), websiteUrl: saas.website_url, category: category?.name || '', score: row.vote_score, views: Number(saas.views) || 0 }
   })
 }
 

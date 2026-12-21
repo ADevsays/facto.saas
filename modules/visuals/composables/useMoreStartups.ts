@@ -26,7 +26,7 @@ export function useMoreStartups(currentSlug: MaybeRefOrGetter<string | null | un
     await fetchAll()
     return catalog.value
       .filter(item => item.slug && !item.isIncognito)
-      .map(item => ({ id: item.id, slug: item.slug as string, name: item.name || '', logoUrl: item.logoUrl, websiteUrl: item.websiteUrl, category: item.category }))
+      .map(item => ({ id: item.id, slug: item.slug as string, name: item.name || '', logoUrl: item.logoUrl, websiteUrl: item.websiteUrl, category: item.category, views: item.views }))
   }
 
   async function loadPool(): Promise<MoreStartupItem[]> {

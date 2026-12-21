@@ -6,6 +6,7 @@ export interface MoreStartupItem {
   websiteUrl: string | null
   category: string
   score?: number | null
+  views?: number | null
 }
 
 /**
