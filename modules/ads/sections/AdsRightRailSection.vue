@@ -158,8 +158,8 @@ function onEmptySlotClick(position: number) {
               <span class="text-[11.5px] font-mono tabular-nums text-neutral-400 w-4 text-center shrink-0">
                 #{{ index + 1 }}
               </span>
-              <div class="w-[29.5px] h-[29.5px] rounded-lg bg-[#030305] border border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
-                <SaasLogo :src="item.logoUrl" :alt="item.name" :initial="item.name?.[0] || 'S'" size="sm" :website-url="item.websiteUrl" />
+              <div class="w-[29.5px] h-[29.5px] rounded-lg flex items-center justify-center shrink-0 overflow-hidden">
+                <SaasLogo :src="item.logoUrl" :alt="item.name" :initial="item.name?.[0] || 'S'" size="custom" rounded="xl" class="w-full h-full !border-0 !rounded-lg text-xs" :website-url="item.websiteUrl" />
               </div>
               <NuxtLink :to="localePath(`/saas/${item.slug}`)" class="text-[12.5px] font-normal text-neutral-200 hover:text-[#00D4FF] transition-colors truncate">
                 {{ item.name }}
