@@ -81,6 +81,12 @@ test('home and ranking request ten-row chunks and load later chunks on demand', 
   assert.match(list, /rankingExhausted = nextItems\.length < amount/)
 })
 
+test('useSaasList data watcher is sync so SSR fills state when useLazyFetch resolves', () => {
+  const list = readProjectFile('composables/useSaasList.ts')
+
+  assert.match(list, /watch\(data, \(items\) => \{[\s\S]*?\}, \{ immediate: true, flush: 'sync' \}\)/)
+})
+
 test('country category changes keep the catalog skeleton until the filtered response resolves', () => {
   const catalog = readProjectFile('modules/visuals/views/SaasListView.vue')
 

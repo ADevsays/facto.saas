@@ -93,6 +93,7 @@ export function useSaasList(options: { server?: boolean; scope?: SaasListScope }
     },
   })
 
+  // En SSR solo los watchers 'sync' reaccionan cuando llega la respuesta de useLazyFetch; con flush por defecto no se re-ejecutan y state.items queda vacío.
   watch(data, (items) => {
     if (items && state.value.items.length === 0) {
       state.value.items = items
@@ -107,11 +108,11 @@ export function useSaasList(options: { server?: boolean; scope?: SaasListScope }
         : items.length
       state.value.rankingExhausted = false
     }
-  }, { immediate: true })
+  }, { immediate: true, flush: 'sync' })
 
   watch(error, (value) => {
     state.value.error = value instanceof Error ? value.message : value ? String(value) : null
-  }, { immediate: true })
+  }, { immediate: true, flush: 'sync' })
 
   const sourceItems = computed(() => state.value.items)
 

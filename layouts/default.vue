@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Analytics } from '@vercel/analytics/nuxt'
 import AdsBandSection from '~/modules/ads/sections/AdsBandSection.vue'
 import AdsRightRailSection from '~/modules/ads/sections/AdsRightRailSection.vue'
 import AdsBandBottomSection from '~/modules/ads/sections/AdsBandBottomSection.vue'
@@ -103,7 +102,6 @@ watch(() => route.query.login, () => {
       <GlobalFooter v-if="!isInfoPage" />
     </div>
     <AdsBandBottomSection v-if="!isInfoPage && showAds" />
-    <Analytics />
     <AddSaasModal />
     <AddAdModal />
     <OtpModal />

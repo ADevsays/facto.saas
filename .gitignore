@@ -48,3 +48,6 @@ docs/informe-red-team-*.md
 /_cnt.mjs
 /_announce-hunt-*
 /Claude outputs/
+
+.vercel
+.env*
