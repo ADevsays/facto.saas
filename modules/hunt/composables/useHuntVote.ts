@@ -1,6 +1,8 @@
 import type { HuntListItem, HuntVoteValue } from '../types'
+import { HUNT_VOTE_EVENTS, type HuntVoteSurface } from '../const/analytics'
 import { predictVote } from '../utils/vote-delta'
 import { getHuntDeviceFingerprint } from '../utils/device-fingerprint'
+import { voteFailure, voteResult } from '../utils/vote-analytics'
 import { useHuntViewerVotes } from './useHuntViewerVotes'
 
 export function isHuntAlreadyVoted(failure: unknown) {
@@ -8,13 +10,27 @@ export function isHuntAlreadyVoted(failure: unknown) {
   return (e?.data?.data?.code || e?.data?.code) === 'already_voted'
 }
 
-export function useHuntVote() {
+type HuntVoteTarget = Pick<HuntListItem, 'entryId' | 'viewerVote' | 'score' | 'upvotes' | 'downvotes'>
+
+// Superficie: home_latest, hunt_today, hunt_all, hunt_week o profile. Se usa en cada evento de analítica.
+export function useHuntVote(surface: HuntVoteSurface) {
   const pending = ref<string | null>(null)
   const { $posthog } = useNuxtApp()
   const { remember } = useHuntViewerVotes()
-  async function vote(item: HuntListItem, value: HuntVoteValue) {
+  // La analítica nunca debe romper el voto: cualquier fallo al capturar se ignora.
+  function track(event: string, properties: Record<string, unknown>) {
+    try {
+      $posthog?.capture(event, properties)
+    } catch {
+      // Sin analítica el voto sigue funcionando.
+    }
+  }
+  async function vote(item: HuntVoteTarget, value: HuntVoteValue) {
     if (pending.value) return
     pending.value = item.entryId
+    const startedAt = Date.now()
+    const before = item.viewerVote
+    track(HUNT_VOTE_EVENTS.clicked, { entry_id: item.entryId, value, surface, vote_before: before })
     const previous = { viewerVote: item.viewerVote, score: item.score, upvotes: item.upvotes, downvotes: item.downvotes }
     Object.assign(item, predictVote(previous, value))
     try {
@@ -27,9 +43,11 @@ export function useHuntVote() {
       item.downvotes = result.downvotes
       // Estado confirmado: home y /hunt lo aplican al mostrarse (ver useHuntViewerVotes).
       remember(item.entryId, { viewerVote: result.viewerVote, score: result.score, upvotes: result.upvotes, downvotes: result.downvotes })
-      $posthog?.capture('hunt_vote_changed', { entry_id: item.entryId, value })
+      track(HUNT_VOTE_EVENTS.changed, { entry_id: item.entryId, value, surface, result: voteResult(before, result.viewerVote), duration_ms: Math.round(Date.now() - startedAt) })
     } catch (error) {
       Object.assign(item, previous)
+      const failure = voteFailure(error)
+      track(HUNT_VOTE_EVENTS.failed, { entry_id: item.entryId, value, surface, reason: failure.reason, status: failure.status, duration_ms: Math.round(Date.now() - startedAt) })
       throw error
     } finally {
       pending.value = null

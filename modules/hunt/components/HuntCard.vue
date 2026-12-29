@@ -7,7 +7,7 @@ import HuntVoteControl from './HuntVoteControl.vue'
 import es from '../locales/es.json'
 import en from '../locales/en.json'
 
-const props = defineProps<{ item: HuntListItem; pending?: boolean; accent: string }>()
+const props = defineProps<{ item: HuntListItem; pending?: boolean; own?: boolean; accent: string }>()
 const emit = defineEmits<{ vote: [value: HuntVoteValue] }>()
 const { t } = useLanguage({ es, en })
 const localePath = useLocalePath()
@@ -92,8 +92,9 @@ const localePath = useLocalePath()
         </span>
       </NuxtLink>
 
-      <div class="relative z-10">
-        <HuntVoteControl :item="item" :pending="pending" @vote="emit('vote', $event)" />
+      <!-- @click.stop: el botón de voto (también desactivado para el dueño) no debe llegar a la card ni abrir la startup. -->
+      <div class="relative z-10" @click.stop>
+        <HuntVoteControl :item="item" :pending="pending" :own="own" @vote="emit('vote', $event)" />
       </div>
     </div>
   </article>

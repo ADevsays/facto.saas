@@ -13,6 +13,7 @@ import { useRoute } from 'vue-router'
 import es from '../locales/es.json'
 import en from '../locales/en.json'
 import HuntRatingSummary from '~/modules/hunt/components/HuntRatingSummary.vue'
+import HuntProfileVote from '~/modules/hunt/components/HuntProfileVote.vue'
 import type { HuntEntrySummary } from '~/modules/hunt/types'
 const { t, locale } = useLanguage({ es, en })
 const localePath = useLocalePath()
@@ -98,7 +99,8 @@ const handleShare = () => {
       </div>
 
       <!-- Buttons -->
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <HuntProfileVote v-if="hunt" :hunt="hunt" :slug="String(route.params.slug || '')" />
         <NuxtLink 
           v-if="isVerifiedOwner"
           :to="localePath(`/dashboard/saas/${route.params.slug}`)" 

@@ -7,6 +7,9 @@ import { bogotaDate, mondayOf } from '../utils/week'
 import type { HuntListItem, HuntListResponse, HuntVoteValue } from '../types'
 import HuntCard from '../components/HuntCard.vue'
 import { useHuntVote } from '../composables/useHuntVote'
+import { useHuntVotePrompt } from '../composables/useHuntVotePrompt'
+import { useHuntOwnership } from '../composables/useHuntOwnership'
+import { huntVoteMessage } from '../utils/error-message'
 import { useHuntViewerVotes } from '../composables/useHuntViewerVotes'
 import { ArrowRight, CalendarDays } from 'lucide-vue-next'
 import es from '../locales/es.json'
@@ -20,9 +23,12 @@ const list = ref<HuntListResponse>(props.initial ?? EMPTY_LIST)
 const busy = ref(false)
 const error = ref(Boolean(props.failed))
 const voteNotice = ref('')
-const { pending, vote } = useHuntVote()
+const root = ref<HTMLElement | null>(null)
+const { pending, vote } = useHuntVote('hunt_today')
+const { isOwn } = useHuntOwnership()
 const { applyViewerVotes, known } = useHuntViewerVotes()
 const { $posthog } = useNuxtApp()
+useHuntVotePrompt('hunt_today', root, () => list.value.items.length > 0)
 
 const IN_FEED_AD_AFTER = 4
 const CARD_ACCENTS = ['#fbbf24', '#34d399', '#a78bfa', '#fb7185', '#22d3ee']
@@ -73,29 +79,24 @@ async function retryList() {
   }
 }
 
-function isAlreadyVoted(failure: unknown) {
-  const e = failure as { data?: { code?: string; data?: { code?: string } } } | null
-  return (e?.data?.data?.code || e?.data?.code) === 'already_voted'
-}
-
 async function onVote(item: HuntListItem, value: HuntVoteValue) {
+  // El dueño no vota su startup: el botón ya está desactivado; si el clic llega antes, no pasa nada.
+  if (isOwn(item.saasId) || isOwn(item.slug)) return
   voteNotice.value = ''
   try {
     await vote(item, value)
-    await retryList()
   } catch (failure) {
-    // El voto optimista ya se revirtió en useHuntVote; aquí solo se explica el motivo.
-    if (isAlreadyVoted(failure)) {
-      voteNotice.value = t.value?.vote_already_voted || ''
-      return
-    }
-    error.value = true
+    // El voto optimista ya se revirtió en useHuntVote; el fallo del voto solo muestra el aviso.
+    voteNotice.value = huntVoteMessage(failure, t.value || {})
+    return
   }
+  // Recargar la lista tras un voto correcto: su fallo (retryList) es de carga, no de voto.
+  await retryList()
 }
 </script>
 
 <template>
-  <div class="w-full">
+  <div ref="root" class="w-full">
     <section class="min-w-0 w-full">
       <HuntLaunchHeader />
 
@@ -129,7 +130,7 @@ async function onVote(item: HuntListItem, value: HuntVoteValue) {
 
       <div v-else-if="list.items.length" class="space-y-[14px]" :aria-busy="busy">
         <template v-for="(item, index) in list.items" :key="item.entryId">
-          <HuntCard :item="item" :accent="accentFor(index)" :pending="pending === item.entryId" @vote="onVote(item, $event)" />
+          <HuntCard :item="item" :accent="accentFor(index)" :pending="pending === item.entryId" :own="isOwn(item.saasId) || isOwn(item.slug)" @vote="onVote(item, $event)" />
           <FeaturedAdSlot v-if="index + 1 === Math.min(IN_FEED_AD_AFTER, list.items.length)" />
         </template>
 

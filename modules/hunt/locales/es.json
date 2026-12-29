@@ -139,6 +139,7 @@
   "error_entry_not_found": "Esta participación de Hunt ya no está disponible.",
   "error_owner_session": "Inicia sesión como founder para continuar.",
   "error_owner_forbidden": "No tienes permiso para editar esta startup.",
+  "error_vote": "No pudimos guardar tu voto. Inténtalo de nuevo.",
   "error_startup_not_publishable": "La startup necesita cumplir los requisitos antes de publicarse.",
   "error_media_limit": "Cada startup puede tener hasta ocho screenshots.",
   "error_invalid_media": "El archivo no es una imagen válida.",

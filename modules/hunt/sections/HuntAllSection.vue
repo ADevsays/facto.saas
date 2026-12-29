@@ -6,6 +6,9 @@ import HuntLaunchHeader from '../components/HuntLaunchHeader.vue'
 import HuntListSkeleton from '../components/HuntListSkeleton.vue'
 import FeaturedAdSlot from '~/modules/ads/components/FeaturedAdSlot.vue'
 import { useHuntVote } from '../composables/useHuntVote'
+import { useHuntVotePrompt } from '../composables/useHuntVotePrompt'
+import { useHuntOwnership } from '../composables/useHuntOwnership'
+import { huntVoteMessage } from '../utils/error-message'
 import type { HuntListItem, HuntListResponse, HuntVoteValue } from '../types'
 import es from '../locales/es.json'
 import en from '../locales/en.json'
@@ -13,7 +16,10 @@ import en from '../locales/en.json'
 const props = defineProps<{ initial: HuntListResponse | null; loading?: boolean; failed?: boolean }>()
 
 const { t } = useLanguage({ es, en })
-const { pending, vote } = useHuntVote()
+const root = ref<HTMLElement | null>(null)
+const { pending, vote } = useHuntVote('hunt_all')
+const { isOwn } = useHuntOwnership()
+const voteNotice = ref('')
 const items = ref<HuntListItem[]>(props.initial?.items ?? [])
 const nextCursor = ref<string | null>(props.initial?.nextCursor ?? null)
 const busy = ref(false)
@@ -23,6 +29,7 @@ const IN_FEED_AD_AFTER = 4
 const CARD_ACCENTS = ['#fbbf24', '#34d399', '#a78bfa', '#fb7185', '#22d3ee']
 const accentFor = (index: number) => CARD_ACCENTS[index % CARD_ACCENTS.length] ?? CARD_ACCENTS[0]!
 const showSkeleton = computed(() => props.loading && !items.value.length)
+useHuntVotePrompt('hunt_all', root, () => items.value.length > 0)
 
 watch(() => props.initial, (value) => {
   if (!value) return
@@ -47,17 +54,20 @@ async function loadMore() {
 }
 
 async function onVote(item: HuntListItem, value: HuntVoteValue) {
-  error.value = false
+  // El dueño no vota su startup: el botón ya está desactivado; si el clic llega antes, no pasa nada.
+  if (isOwn(item.saasId) || isOwn(item.slug)) return
+  voteNotice.value = ''
   try {
     await vote(item, value)
-  } catch {
-    error.value = true
+  } catch (failure) {
+    // El voto optimista ya se revirtió en useHuntVote; el aviso no cuenta como error de carga.
+    voteNotice.value = huntVoteMessage(failure, t.value || {})
   }
 }
 </script>
 
 <template>
-  <section class="min-w-0 w-full">
+  <section ref="root" class="min-w-0 w-full">
     <HuntLaunchHeader variant="all" />
 
     <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -69,6 +79,8 @@ async function onVote(item: HuntListItem, value: HuntVoteValue) {
       </div>
     </div>
 
+    <p v-if="voteNotice" role="status" class="mb-6 rounded-2xl border border-amber-300/20 bg-amber-400/5 p-4 text-sm text-amber-100">{{ voteNotice }}</p>
+
     <div v-if="error" role="alert" class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300/20 bg-rose-400/5 p-4 text-sm text-rose-200">
       <span>{{ t?.error }}</span>
       <button v-if="nextCursor" type="button" class="rounded-full border border-rose-200/20 px-4 py-1.5 text-xs hover:bg-rose-200/10" :disabled="busy" @click="loadMore">{{ t?.retry }}</button>
@@ -78,7 +90,7 @@ async function onVote(item: HuntListItem, value: HuntVoteValue) {
 
     <div v-else-if="items.length" class="space-y-[14px]" :aria-busy="busy">
       <template v-for="(item, index) in items" :key="item.entryId">
-        <HuntCard :item="item" :accent="accentFor(index)" :pending="pending === item.entryId" @vote="onVote(item, $event)" />
+        <HuntCard :item="item" :accent="accentFor(index)" :pending="pending === item.entryId" :own="isOwn(item.saasId) || isOwn(item.slug)" @vote="onVote(item, $event)" />
         <FeaturedAdSlot v-if="index + 1 === Math.min(IN_FEED_AD_AFTER, items.length)" />
       </template>
       <button

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { ArrowRight, CalendarDays } from 'lucide-vue-next'
 import HuntCard from '../components/HuntCard.vue'
-import { isHuntAlreadyVoted, useHuntVote } from '../composables/useHuntVote'
+import { useHuntVote } from '../composables/useHuntVote'
+import { useHuntVotePrompt } from '../composables/useHuntVotePrompt'
+import { useHuntOwnership } from '../composables/useHuntOwnership'
+import { huntVoteMessage } from '../utils/error-message'
 import { useHuntViewerVotes } from '../composables/useHuntViewerVotes'
 import type { HuntListItem, HuntVoteValue } from '../types'
 import es from '../locales/es.json'
@@ -13,7 +16,9 @@ import en from '../locales/en.json'
 const config = useRuntimeConfig()
 const { t } = useLanguage({ es, en })
 const localePath = useLocalePath()
-const { pending, vote } = useHuntVote()
+const root = ref<HTMLElement | null>(null)
+const { pending, vote } = useHuntVote('home_latest')
+const { isOwn } = useHuntOwnership()
 const { applyViewerVotes, known } = useHuntViewerVotes()
 const voteNotice = ref('')
 const CARD_ACCENTS = ['#fbbf24', '#34d399', '#a78bfa', '#fb7185', '#22d3ee']
@@ -24,6 +29,7 @@ const { data, status } = config.public.huntEnabled
 // Vacío confirmado (no mientras carga): se muestra la invitación a lanzar el primero.
 const isEmpty = computed(() => status.value === 'success' && items.value.length === 0)
 const items = computed(() => data.value?.items ?? [])
+useHuntVotePrompt('home_latest', root, () => items.value.length > 0)
 
 interface HuntMyVotesResponse {
   votes: Record<string, -1 | 1>
@@ -58,20 +64,20 @@ watch(() => data.value?.items, loadViewerState, { immediate: true })
 watch(known, () => applyViewerVotes(items.value))
 
 async function onVote(item: HuntListItem, value: HuntVoteValue) {
+  // El dueño no vota su startup: el botón ya está desactivado; si el clic llega antes, no pasa nada.
+  if (isOwn(item.saasId) || isOwn(item.slug)) return
   voteNotice.value = ''
   try {
     await vote(item, value)
   } catch (failure) {
     // El voto optimista ya se revirtió en useHuntVote; aquí solo se explica el motivo.
-    if (isHuntAlreadyVoted(failure)) {
-      voteNotice.value = t.value?.vote_already_voted || ''
-    }
+    voteNotice.value = huntVoteMessage(failure, t.value || {})
   }
 }
 </script>
 
 <template>
-  <section v-if="items.length || isEmpty" class="w-full min-w-0 pb-12" data-hunt-latest>
+  <section ref="root" v-if="items.length || isEmpty" class="w-full min-w-0 pb-12" data-hunt-latest>
     <div class="mb-5 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
         <CalendarDays :size="18" class="text-[#00D4FF] shrink-0" />
@@ -82,6 +88,8 @@ async function onVote(item: HuntListItem, value: HuntVoteValue) {
         <ArrowRight :size="14" class="transition-transform group-hover:translate-x-0.5" />
       </NuxtLink>
     </div>
+    <!-- Aviso de voto arriba de las cards para que se vea sin desplazarse -->
+    <p v-if="voteNotice" role="status" class="mb-6 rounded-2xl border border-amber-300/20 bg-amber-400/5 p-4 text-sm text-amber-100">{{ voteNotice }}</p>
     <!-- Vacío: mismo estilo que el vacío de /hunt; invita a ir a Hunt a lanzar la primera -->
     <NuxtLink v-if="isEmpty" :to="localePath('/hunt/all')" class="group block rounded-3xl border border-white/10 bg-[#131316] p-10 sm:p-14 text-center transition-colors duration-500 hover:border-white/20" data-hunt-latest-empty>
       <p class="text-sm font-extralight tracking-[0.04em] text-neutral-400">{{ t?.latest_empty_desc }}</p>
@@ -91,8 +99,7 @@ async function onVote(item: HuntListItem, value: HuntVoteValue) {
       </span>
     </NuxtLink>
     <div v-else class="space-y-[14px]">
-      <HuntCard v-for="(item, index) in items" :key="item.entryId" :item="item" :accent="accentFor(index)" :pending="pending === item.entryId" @vote="onVote(item, $event)" />
+      <HuntCard v-for="(item, index) in items" :key="item.entryId" :item="item" :accent="accentFor(index)" :pending="pending === item.entryId" :own="isOwn(item.saasId) || isOwn(item.slug)" @vote="onVote(item, $event)" />
     </div>
-    <p v-if="voteNotice" role="status" class="mt-6 rounded-2xl border border-amber-300/20 bg-amber-400/5 p-4 text-sm text-amber-100">{{ voteNotice }}</p>
   </section>
 </template>

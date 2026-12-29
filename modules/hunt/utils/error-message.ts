@@ -1,3 +1,5 @@
+import { voteFailure } from './vote-analytics'
+
 export function huntErrorMessage(error: any, messages: Record<string, string>) {
   const code = String(error?.data?.data?.code || error?.data?.code || '')
   const key: Record<string, string> = {
@@ -19,4 +21,20 @@ export function huntErrorMessage(error: any, messages: Record<string, string>) {
   }
   const translated = key[code] && messages[key[code]]
   return translated || messages.error_generic || messages.error || 'Something went wrong.'
+}
+
+// Códigos de voto con mensaje propio; el resto cae en error_vote.
+const VOTE_MESSAGE_KEYS: Record<string, string> = {
+  already_voted: 'vote_already_voted',
+  rate_limited: 'error_rate_limited',
+  entry_not_found: 'error_entry_not_found'
+}
+
+/** Mensaje localizado para un fallo al votar. */
+export function huntVoteMessage(error: unknown, messages: Record<string, string>) {
+  const { reason } = voteFailure(error)
+  // Dueño: el botón está desactivado, así que un clic que llega antes de cargar la sesión revierte el voto sin aviso.
+  if (reason === 'owner_vote_forbidden') return ''
+  const key = VOTE_MESSAGE_KEYS[reason]
+  return (key && messages[key]) || messages.error_vote || ''
 }

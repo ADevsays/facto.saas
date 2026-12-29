@@ -4,6 +4,9 @@ import HuntCard from '../components/HuntCard.vue'
 import HuntListSkeleton from '../components/HuntListSkeleton.vue'
 import FeaturedAdSlot from '~/modules/ads/components/FeaturedAdSlot.vue'
 import { useHuntVote } from '../composables/useHuntVote'
+import { useHuntVotePrompt } from '../composables/useHuntVotePrompt'
+import { useHuntOwnership } from '../composables/useHuntOwnership'
+import { huntVoteMessage } from '../utils/error-message'
 import type { HuntListItem, HuntListResponse, HuntVoteValue } from '../types'
 import es from '../locales/es.json'
 import en from '../locales/en.json'
@@ -13,10 +16,14 @@ const props = defineProps<{ initial: HuntListResponse | null; loading?: boolean;
 
 const { t, locale } = useLanguage({ es, en })
 const localePath = useLocalePath()
-const { pending, vote } = useHuntVote()
+const root = ref<HTMLElement | null>(null)
+const { pending, vote } = useHuntVote('hunt_week')
+const { isOwn } = useHuntOwnership()
+const voteNotice = ref('')
 const items = ref<HuntListItem[]>(props.initial?.items ?? [])
 const failed = ref(Boolean(props.failed))
 const showSkeleton = computed(() => props.loading && !items.value.length)
+useHuntVotePrompt('hunt_week', root, () => items.value.length > 0)
 const firstMonday = computed(() => props.firstWeekStart || props.currentWeekStart)
 
 const IN_FEED_AD_AFTER = 4
@@ -49,9 +56,18 @@ async function reload() {
 }
 
 async function onVote(item: HuntListItem, value: HuntVoteValue) {
+  // El dueño no vota su startup: el botón ya está desactivado; si el clic llega antes, no pasa nada.
+  if (isOwn(item.saasId) || isOwn(item.slug)) return
   failed.value = false
+  voteNotice.value = ''
   try {
     await vote(item, value)
+  } catch (failure) {
+    // Fallo del voto: aviso propio; no se marca como error de carga de la semana.
+    voteNotice.value = huntVoteMessage(failure, t.value || {})
+    return
+  }
+  try {
     await reload()
   } catch {
     failed.value = true
@@ -60,7 +76,7 @@ async function onVote(item: HuntListItem, value: HuntVoteValue) {
 </script>
 
 <template>
-  <section class="min-w-0 w-full">
+  <section ref="root" class="min-w-0 w-full">
     <header>
       <p class="text-[11px] font-sans font-medium tracking-[0.18em] uppercase text-neutral-400">{{ t?.week_eyebrow }}</p>
       <h1 class="mt-3 sm:mt-4 font-serif text-[2.4rem] sm:text-6xl md:text-[5rem] leading-[0.95] tracking-tight text-white">{{ titleLabel }}</h1>
@@ -83,11 +99,13 @@ async function onVote(item: HuntListItem, value: HuntVoteValue) {
     <p class="mt-6 text-sm font-sans font-extralight tracking-[0.02em] text-neutral-400">{{ t?.week_ranked }}</p>
     <div class="mt-4 border-t border-dashed border-white/10" />
 
+    <p v-if="voteNotice" role="status" class="mt-6 rounded-2xl border border-amber-300/20 bg-amber-400/5 p-4 text-sm text-amber-100">{{ voteNotice }}</p>
+
     <HuntListSkeleton v-if="showSkeleton" class="mt-6 sm:mt-8" :count="6" />
 
     <ol v-else-if="items.length" class="mt-6 sm:mt-8 space-y-[14px]">
       <li v-for="(item, index) in items" :key="item.entryId">
-        <HuntCard :item="item" :accent="accentFor(index)" :pending="pending === item.entryId" @vote="onVote(item, $event)" />
+        <HuntCard :item="item" :accent="accentFor(index)" :pending="pending === item.entryId" :own="isOwn(item.saasId) || isOwn(item.slug)" @vote="onVote(item, $event)" />
         <FeaturedAdSlot v-if="index + 1 === Math.min(IN_FEED_AD_AFTER, items.length)" class="mt-[14px]" />
       </li>
     </ol>

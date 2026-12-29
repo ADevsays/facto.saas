@@ -139,6 +139,7 @@
   "error_entry_not_found": "This Hunt entry is no longer available.",
   "error_owner_session": "Sign in as founder to continue.",
   "error_owner_forbidden": "You do not have permission to edit this startup.",
+  "error_vote": "We couldn't save your vote. Please try again.",
   "error_startup_not_publishable": "The startup must meet the requirements before publishing.",
   "error_media_limit": "Each startup can have up to eight screenshots.",
   "error_invalid_media": "The file is not a valid image.",
