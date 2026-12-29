@@ -1,0 +1,15 @@
+.git
+node_modules
+.nuxt
+.output
+.agents
+.claude
+.antigravity
+docs
+videos
+scratch
+.e2e-tmp
+.migration-work
+.secrets
+.env.local
+.env.test

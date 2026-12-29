@@ -1,6 +1,0 @@
-# Dokploy compila Facto con Nixpacks (Node 22 vía NIXPACKS_NODE_VERSION en el panel).
-[phases.build]
-cmds = ["NODE_OPTIONS=--max-old-space-size=2300 npm run build"]
-
-[start]
-cmd = "node .output/server/index.mjs"
